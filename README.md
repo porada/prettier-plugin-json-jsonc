@@ -28,14 +28,9 @@
             src="https://img.shields.io/npm/v/prettier-plugin-expand-json?style=flat-square"
             alt=""
     /></a>
-    <a href="https://github.com/porada/prettier-plugin-json-jsonc/actions/workflows/test.yaml?query=branch%3Av1"
+    <a href="https://github.com/porada/prettier-plugin-json-jsonc"
         ><img
-            src="https://img.shields.io/github/actions/workflow/status/porada/prettier-plugin-json-jsonc/test.yaml?branch=v1&style=flat-square"
-            alt=""
-    /></a>
-    <a href="https://codecov.io/github/porada/prettier-plugin-json-jsonc/tree/v1"
-        ><img
-            src="https://img.shields.io/codecov/c/github/porada/prettier-plugin-json-jsonc/v1?style=flat-square"
+            src="https://img.shields.io/badge/status-deprecated-important?style=flat-square"
             alt=""
     /></a>
 </p>
@@ -49,6 +44,10 @@ This plugin expands all JSON arrays and objects into a consistent multi-line for
 - Works with both JSON and JSONC files.
 - Supports files that Prettier treats as special cases, including `package.json`, `composer.json`, and others.
 - Comes without any additional dependencies.
+
+> [!IMPORTANT]
+>
+> This package is deprecated. Use [**prettier-plugin-json-jsonc**](https://github.com/porada/prettier-plugin-json-jsonc) instead.
 
 ## Example
 
@@ -128,6 +127,7 @@ If you’re using any other JSON plugins, make sure `prettier-plugin-expand-json
 ## Related
 
 - [**@standard-config/prettier**](https://github.com/standard-config/prettier)
+- [**prettier-plugin-json-jsonc**](https://github.com/porada/prettier-plugin-json-jsonc)
 - [**prettier-plugin-markdown-html**](https://github.com/porada/prettier-plugin-markdown-html)
 - [**prettier-plugin-yaml**](https://github.com/porada/prettier-plugin-yaml)
 
