@@ -1,10 +1,13 @@
+autoDedupe: true
+
 autoInstallPeers: false
 
 color: always
 
 gitChecks: false
 
-engineStrict: true
+lockfile:
+  includeResolutionSettings: true
 
 minimumReleaseAgeExclude:
   - '@prettier/*'
@@ -12,15 +15,21 @@ minimumReleaseAgeExclude:
   - prettier
 
 overrides:
+  prettier-plugin-expand-json: link:.
   vite-plus>oxfmt: '-'
   vite-plus>oxlint: latest
-  vite-plus>oxlint-tsgolint: latest
-  vite: npm:@voidzero-dev/vite-plus-core@latest
+  vite-plus>tsrs: latest
 
 peerDependencyRules:
   allowAny:
-    - '@vitest/coverage-v8'
+    - typescript
+  ignoreMissing:
+    - eslint
+    - vitest
 
 strictPeerDependencies: true
 
 trustPolicy: no-downgrade
+
+trustPolicyExclude:
+  - tsrs

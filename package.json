@@ -10,7 +10,7 @@
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/porada/prettier-plugin-expand-json.git"
+		"url": "git+https://github.com/porada/prettier-plugin-json-jsonc.git"
 	},
 	"keywords": [
 		"formatting",
@@ -29,32 +29,32 @@
 	"engines": {
 		"node": ">=20"
 	},
-	"packageManager": "pnpm@12.4.2",
+	"packageManager": "pnpm@12.26.0",
 	"peerDependencies": {
 		"prettier": ">=3"
 	},
 	"devDependencies": {
-		"@standard-config/oxlint": "^2.8.0",
-		"@standard-config/oxlint-stylistic": "^2.8.0",
-		"@standard-config/prettier": "^1.21.0",
+		"@standard-config/oxlint": "^2.14.0",
+		"@standard-config/oxlint-stylistic": "^2.14.0",
+		"@standard-config/prettier": "^1.23.1",
 		"@standard-config/tsconfig": "^3.2.0",
-		"@vitest/coverage-v8": "4.1.11",
-		"eslint": "^10.10.0",
-		"prettier": "^3.9.7",
-		"prettier-plugin-sort-json": "^4.2.0",
-		"publint": "^0.3.24",
+		"@vitest/coverage-v8": "5.1.2",
+		"prettier": "^3.10.2",
+		"prettier-plugin-sort-json": "^4.3.0",
+		"publint": "^0.3.25",
 		"typescript": "^6.0.3",
-		"vite-plus": "^0.3.2"
+		"vite-plus": "^1.9.0"
 	},
 	"scripts": {
 		"build": "vp pack",
-		"fix": "pnpm format && pnpm lint && pnpm format",
+		"fix": "pnpm build && pnpm format && pnpm lint && pnpm format",
 		"format": "prettier --ignore-unknown --log-level=warn --write .",
 		"format:check": "prettier --check --ignore-unknown .",
 		"lint": "vp lint --fix",
 		"lint:check": "vp lint --deny-warnings --type-check",
-		"prepack": "pnpm run '/^(format:check|lint:check|test|typecheck)$/' && pnpm build",
+		"prepack": "pnpm build && pnpm run '/^(format:check|lint:check|test|typecheck)$/'",
 		"prepare": "vp config --hooks-dir .hooks",
+		"postprepare": "pnpm build",
 		"test": "vp test",
 		"typecheck": "tsc --noEmit"
 	}

@@ -140,6 +140,7 @@ test('sets and restores prior parser location functions', async () => {
 		{ lifecycleState: {}, parser: priorParser, plugins },
 		async (delegatedOptions) => {
 			await Promise.resolve();
+
 			expect(delegatedOptions.locEnd).toBe(locEnd);
 			expect(delegatedOptions.locStart).toBe(locStart);
 		}
@@ -187,6 +188,7 @@ test.each(['parse', 'preprocess'] as const)(
 				},
 				async (delegatedOptions) => {
 					await Promise.resolve();
+
 					expect(delegatedOptions.locEnd).toBe(locEnd);
 					expect(delegatedOptions.locStart).toBe(locStart);
 
@@ -246,6 +248,7 @@ test.each(['parse', 'preprocess'] as const)(
 				},
 				async (delegatedOptions) => {
 					await Promise.resolve();
+
 					expect(delegatedOptions.locEnd).toBe(locEnd);
 					expect(delegatedOptions.locStart).toBe(locStart);
 
@@ -1806,6 +1809,7 @@ test.each([
 				expect(context).not.toBe(outerContext);
 
 				await Promise.resolve();
+
 				expect(Reflect.get(options, delegationKey)).toBe(context);
 
 				const ast: unknown = await parser.parse(text, options);

@@ -1,16 +1,16 @@
 <p align="center">
-    <a href="https://github.com/porada/prettier-plugin-expand-json">
+    <a href="https://github.com/porada/prettier-plugin-json-jsonc">
         <picture>
             <source
-                srcset="https://github.com/porada/prettier-plugin-expand-json/blob/main/.github/assets/prettier-plugin-expand-json-dark-scheme@3x.png?raw=true"
+                srcset="https://github.com/porada/prettier-plugin-json-jsonc/blob/main/.github/assets/prettier-plugin-expand-json-dark-scheme@3x.png?raw=true"
                 media="(prefers-color-scheme: dark)"
             />
             <source
-                srcset="https://github.com/porada/prettier-plugin-expand-json/blob/main/.github/assets/prettier-plugin-expand-json-light-scheme@3x.png?raw=true"
+                srcset="https://github.com/porada/prettier-plugin-json-jsonc/blob/main/.github/assets/prettier-plugin-expand-json-light-scheme@3x.png?raw=true"
                 media="(prefers-color-scheme: light)"
             />
             <img
-                src="https://github.com/porada/prettier-plugin-expand-json/blob/main/.github/assets/prettier-plugin-expand-json-light-scheme@3x.png?raw=true"
+                src="https://github.com/porada/prettier-plugin-json-jsonc/blob/main/.github/assets/prettier-plugin-expand-json-light-scheme@3x.png?raw=true"
                 width="520"
                 alt=""
             />
@@ -28,14 +28,14 @@
             src="https://img.shields.io/npm/v/prettier-plugin-expand-json?style=flat-square"
             alt=""
     /></a>
-    <a href="https://github.com/porada/prettier-plugin-expand-json/actions/workflows/test.yaml"
+    <a href="https://github.com/porada/prettier-plugin-json-jsonc/actions/workflows/test.yaml?query=branch%3Av1"
         ><img
-            src="https://img.shields.io/github/actions/workflow/status/porada/prettier-plugin-expand-json/test.yaml?style=flat-square"
+            src="https://img.shields.io/github/actions/workflow/status/porada/prettier-plugin-json-jsonc/test.yaml?branch=v1&style=flat-square"
             alt=""
     /></a>
-    <a href="https://codecov.io/github/porada/prettier-plugin-expand-json"
+    <a href="https://codecov.io/github/porada/prettier-plugin-json-jsonc/tree/v1"
         ><img
-            src="https://img.shields.io/codecov/c/github/porada/prettier-plugin-expand-json?style=flat-square"
+            src="https://img.shields.io/codecov/c/github/porada/prettier-plugin-json-jsonc/v1?style=flat-square"
             alt=""
     /></a>
 </p>

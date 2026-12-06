@@ -3,6 +3,22 @@ import { defineConfig } from 'vite-plus';
 
 export default defineConfig({
 	test: {
+		coverage: {
+			exclude: [
+				/* prettier-ignore */
+				'**/coverage/**',
+				'**/dist/**',
+			],
+			enabled: true,
+			reporter: [
+				/* prettier-ignore */
+				'json',
+				['text', { skipFull: true }],
+			],
+			thresholds: {
+				100: true,
+			},
+		},
 		typecheck: {
 			enabled: true,
 		},
@@ -18,7 +34,8 @@ export default defineConfig({
 	},
 	staged: {
 		'*': [
-			() => 'pnpm install --ignore-scripts',
+			() => 'pnpm install --frozen-lockfile --ignore-scripts',
+			() => 'pnpm build',
 			'prettier --ignore-unknown --write',
 			() => 'pnpm prepack',
 		],
