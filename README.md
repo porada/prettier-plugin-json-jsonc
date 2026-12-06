@@ -1,16 +1,16 @@
 <p align="center">
-    <a href="https://github.com/porada/prettier-plugin-json">
+    <a href="https://github.com/porada/prettier-plugin-jsonc">
         <picture>
             <source
-                srcset="https://github.com/porada/prettier-plugin-json/blob/main/.github/assets/prettier-plugin-json-dark-scheme@3x.png?raw=true"
+                srcset="https://github.com/porada/prettier-plugin-jsonc/blob/main/.github/assets/prettier-plugin-jsonc-dark-scheme@3x.png?raw=true"
                 media="(prefers-color-scheme: dark)"
             />
             <source
-                srcset="https://github.com/porada/prettier-plugin-json/blob/main/.github/assets/prettier-plugin-json-light-scheme@3x.png?raw=true"
+                srcset="https://github.com/porada/prettier-plugin-jsonc/blob/main/.github/assets/prettier-plugin-jsonc-light-scheme@3x.png?raw=true"
                 media="(prefers-color-scheme: light)"
             />
             <img
-                src="https://github.com/porada/prettier-plugin-json/blob/main/.github/assets/prettier-plugin-json-light-scheme@3x.png?raw=true"
+                src="https://github.com/porada/prettier-plugin-jsonc/blob/main/.github/assets/prettier-plugin-jsonc-light-scheme@3x.png?raw=true"
                 width="520"
                 alt=""
             />
@@ -18,24 +18,24 @@
     </a>
 </p>
 
-<h1 align="center">prettier-plugin-json</h1>
+<h1 align="center">prettier-plugin-jsonc</h1>
 
 <p align="center">Additional JSON and&nbsp;JSONC formatting options&nbsp;for&nbsp;Prettier.</p>
 
 <p align="center">
-    <a href="https://npmx.dev/package/prettier-plugin-json"
+    <a href="https://npmx.dev/package/prettier-plugin-jsonc"
         ><img
-            src="https://img.shields.io/npm/v/prettier-plugin-json?style=flat-square"
+            src="https://img.shields.io/npm/v/prettier-plugin-jsonc?style=flat-square"
             alt=""
     /></a>
-    <a href="https://github.com/porada/prettier-plugin-json/actions/workflows/test.yaml"
+    <a href="https://github.com/porada/prettier-plugin-jsonc/actions/workflows/test.yaml"
         ><img
-            src="https://img.shields.io/github/actions/workflow/status/porada/prettier-plugin-json/test.yaml?style=flat-square"
+            src="https://img.shields.io/github/actions/workflow/status/porada/prettier-plugin-jsonc/test.yaml?style=flat-square"
             alt=""
     /></a>
-    <a href="https://codecov.io/github/porada/prettier-plugin-json"
+    <a href="https://codecov.io/github/porada/prettier-plugin-jsonc"
         ><img
-            src="https://img.shields.io/codecov/c/github/porada/prettier-plugin-json?style=flat-square"
+            src="https://img.shields.io/codecov/c/github/porada/prettier-plugin-jsonc?style=flat-square"
             alt=""
     /></a>
 </p>
@@ -45,32 +45,32 @@
 ## Install
 
 ```sh
-npm install --save-dev prettier-plugin-json
+npm install --save-dev prettier-plugin-jsonc
 ```
 
 ```sh
-pnpm add --save-dev prettier-plugin-json
+pnpm add --save-dev prettier-plugin-jsonc
 ```
 
 ## Usage
 
-Reference `prettier-plugin-json` in your [Prettier config](https://prettier.io/docs/configuration):
+Reference `prettier-plugin-jsonc` in your [Prettier config](https://prettier.io/docs/configuration):
 
 ```json
 {
     "plugins": [
-        "prettier-plugin-json"
+        "prettier-plugin-jsonc"
     ]
 }
 ```
 
-If you’re using any other JSON plugins, make sure `prettier-plugin-json` is listed last. This applies to each `overrides` entry as well.
+If you’re using any other JSON plugins, make sure `prettier-plugin-jsonc` is listed last. This applies to each `overrides` entry as well.
 
 ```json
 {
     "plugins": [
         "prettier-plugin-sort-json",
-        "prettier-plugin-json"
+        "prettier-plugin-jsonc"
     ]
 }
 ```
@@ -83,7 +83,7 @@ If you’re using any other JSON plugins, make sure `prettier-plugin-json` is li
             "options": {
                 "plugins": [
                     "prettier-plugin-pkg",
-                    "prettier-plugin-json"
+                    "prettier-plugin-jsonc"
                 ]
             }
         }
@@ -93,7 +93,7 @@ If you’re using any other JSON plugins, make sure `prettier-plugin-json` is li
 
 ## Options
 
-In addition to Prettier’s [built-in options](https://prettier.io/docs/options) that affect JSON formatting, `prettier-plugin-json` offers additional configuration options.
+In addition to Prettier’s [built-in options](https://prettier.io/docs/options) that affect JSON formatting, `prettier-plugin-jsonc` offers additional configuration options.
 
 ```ts
 interface PluginOptions {

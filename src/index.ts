@@ -13,7 +13,7 @@ import printJSON from './print-json/index.ts';
 const estreeOptions = (pluginEstree as Plugin).options!;
 const { printers: estreePrinters } = pluginEstree;
 
-const PLUGIN_ESTREE_FORMAT = 'prettier-plugin-json.estree';
+const PLUGIN_ESTREE_FORMAT = 'prettier-plugin-jsonc.estree';
 
 /**
  * Creates a parser that defers to the prior compatible parser before Prettier’s

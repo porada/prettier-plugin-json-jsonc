@@ -1,5 +1,5 @@
 {
-	"name": "prettier-plugin-json",
+	"name": "prettier-plugin-jsonc",
 	"version": "1.2.1",
 	"description": "Additional JSON and JSONC formatting options for Prettier",
 	"license": "MIT",
@@ -10,7 +10,7 @@
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/porada/prettier-plugin-json.git"
+		"url": "git+https://github.com/porada/prettier-plugin-jsonc.git"
 	},
 	"keywords": [
 		"formatting",
@@ -18,7 +18,8 @@
 		"jsonc",
 		"prettier",
 		"prettier-plugin",
-		"prettier-plugin-expand-json"
+		"prettier-plugin-expand-json",
+		"prettier-plugin-json"
 	],
 	"files": [
 		"dist/**"

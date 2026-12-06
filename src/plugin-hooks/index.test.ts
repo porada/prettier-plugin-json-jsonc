@@ -38,7 +38,7 @@ function createLocationFunctions(): Pick<Parser, 'locEnd' | 'locStart'> {
 
 function createRejectionFixture() {
 	const parser = getDirectParser(pluginJSON, 'json');
-	const delegationKey = Symbol.for('prettier-plugin-json.parser-delegation');
+	const delegationKey = Symbol.for('prettier-plugin-jsonc.parser-delegation');
 
 	const error = new Error();
 	let reject = true;
@@ -695,7 +695,7 @@ test('rejects prior parsers with incompatible AST formats', async () => {
 			plugins: [customPlugin, pluginJSON],
 		})
 	).rejects.toThrowErrorMatchingInlineSnapshot(
-		`[TypeError: [prettier-plugin-json] Unsupported AST format for the \`json\` parser. Expected \`estree\` or \`prettier-plugin-json.estree\`, received \`custom-json\`]`
+		`[TypeError: [prettier-plugin-jsonc] Unsupported AST format for the \`json\` parser. Expected \`estree\` or \`prettier-plugin-jsonc.estree\`, received \`custom-json\`]`
 	);
 });
 
@@ -1331,7 +1331,7 @@ test('rejects incompatible wrappers before skipping shared hooks', async () => {
 			plugins: [wrapperPlugin, pluginJSON],
 		})
 	).rejects.toThrowErrorMatchingInlineSnapshot(
-		`[TypeError: [prettier-plugin-json] Unsupported AST format for the \`json\` parser. Expected \`estree\` or \`prettier-plugin-json.estree\`, received \`incompatible-json\`]`
+		`[TypeError: [prettier-plugin-jsonc] Unsupported AST format for the \`json\` parser. Expected \`estree\` or \`prettier-plugin-jsonc.estree\`, received \`incompatible-json\`]`
 	);
 });
 
