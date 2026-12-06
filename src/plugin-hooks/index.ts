@@ -8,9 +8,11 @@ import type {
 	ResolvedPriorParser,
 } from '../types/index.d.ts';
 
-const PARSER_DELEGATION = Symbol.for('prettier-plugin-jsonc.parser-delegation');
-const PARSER_MARKER = Symbol.for('prettier-plugin-jsonc.parser');
-const PARSER_ORIGIN = Symbol.for('prettier-plugin-jsonc.parser-origin');
+const PARSER_DELEGATION = Symbol.for(
+	'prettier-plugin-json-jsonc.parser-delegation'
+);
+const PARSER_MARKER = Symbol.for('prettier-plugin-json-jsonc.parser');
+const PARSER_ORIGIN = Symbol.for('prettier-plugin-json-jsonc.parser-origin');
 
 type ParserContext = {
 	delegation?: ParserDelegation;
@@ -311,7 +313,7 @@ function assertCompatibleParser(
 			.join(' or ');
 
 		throw new TypeError(
-			`[prettier-plugin-jsonc] Unsupported AST format for the \`${name}\` parser. Expected ${expectedAstFormats}, received \`${parser.astFormat}\``
+			`[prettier-plugin-json-jsonc] Unsupported AST format for the \`${name}\` parser. Expected ${expectedAstFormats}, received \`${parser.astFormat}\``
 		);
 	}
 }

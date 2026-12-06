@@ -15,7 +15,9 @@ test('exposes correct public API', () => {
 	expect(pluginJSON).toHaveProperty('parsers');
 	expect(pluginJSON).toHaveProperty('printers');
 	expect(pluginJSON.printers).toHaveProperty('estree-json');
-	expect(pluginJSON.printers).toHaveProperty('prettier-plugin-jsonc.estree');
+	expect(pluginJSON.printers).toHaveProperty(
+		'prettier-plugin-json-jsonc.estree'
+	);
 
 	expectTypeOf<PluginOptions>().toBeObject();
 });
