@@ -647,7 +647,7 @@ test('preserves plugin lists reassigned by prior parsers', async () => {
 });
 
 test.each(['json', 'jsonc'] as const)(
-	'matches a single copy’s output alongside an independently loaded copy with the `%s` parser',
+	'matches one copy’s output beside an independent copy with the `%s` parser',
 	async (parserName) => {
 		vi.resetModules();
 
@@ -1358,7 +1358,7 @@ test('avoids recursion through wrappers that copy `preprocess`', async () => {
 });
 
 test.each(['after this plugin', 'alone', 'before this plugin'] as const)(
-	'uses location fields from a copied wrapper placed %s only when Prettier selects it',
+	'uses location fields of a copied wrapper placed %s only when it’s selected',
 	async (placement) => {
 		const parser = getDirectParser(pluginJSON, 'json');
 
@@ -1578,7 +1578,7 @@ test.each([
 	['preprocess', 'alone'],
 	['preprocess', 'before this plugin'],
 ] as const)(
-	'passes plugin list overrides from `%s` wrappers to the prior parser when placed %s',
+	'passes plugin lists from `%s` wrappers to the prior parser when placed %s',
 	async (hook, placement) => {
 		const parser = getDirectParser(pluginJSON, 'json');
 

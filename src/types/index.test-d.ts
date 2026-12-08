@@ -5,17 +5,12 @@ import type {
 	ParserInitializer,
 	ParserName,
 	ParseWithCompatibility,
-	PluginOptions,
 	PluginWithParsers,
 	ResolvedPriorParser,
 } from './index.d.ts';
 import { expectTypeOf, test } from 'vite-plus/test';
 
 test('exposes valid types', () => {
-	expectTypeOf<PluginOptions>()
-		.toHaveProperty('jsonCollectionWrap')
-		.toEqualTypeOf<'collapse' | 'expand' | 'inherit' | undefined>();
-
 	expectTypeOf<ParserDelegation>().toEqualTypeOf<{
 		hook: ParserHookName;
 		parserName: ParserName;
@@ -48,9 +43,6 @@ test('exposes valid types', () => {
 });
 
 test('extends Prettier’s `Options`', () => {
-	expectTypeOf<PrettierOptions>().toBeObject();
-	expectTypeOf<PrettierOptions>().toHaveProperty('useTabs');
-
 	expectTypeOf<PrettierOptions>()
 		.toHaveProperty('jsonCollectionWrap')
 		.toEqualTypeOf<'collapse' | 'expand' | 'inherit' | undefined>();

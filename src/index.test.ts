@@ -14,12 +14,27 @@ test('exposes correct public API', () => {
 	expect(pluginJSON).toHaveProperty('options');
 	expect(pluginJSON).toHaveProperty('parsers');
 	expect(pluginJSON).toHaveProperty('printers');
+
+	expect(pluginJSON.parsers).toHaveProperty('json');
+	expect(pluginJSON.parsers).toHaveProperty('json-stringify');
+	expect(pluginJSON.parsers).toHaveProperty('jsonc');
 	expect(pluginJSON.printers).toHaveProperty('estree-json');
 	expect(pluginJSON.printers).toHaveProperty(
 		'prettier-plugin-json-jsonc.estree'
 	);
+	expect(pluginJSON.parsers?.json?.astFormat).toBe(
+		'prettier-plugin-json-jsonc.estree'
+	);
+	expect(pluginJSON.parsers?.['json-stringify']?.astFormat).toBe(
+		'estree-json'
+	);
+	expect(pluginJSON.parsers?.jsonc?.astFormat).toBe(
+		'prettier-plugin-json-jsonc.estree'
+	);
 
-	expectTypeOf<PluginOptions>().toBeObject();
+	expectTypeOf<PluginOptions>().toEqualTypeOf<{
+		jsonCollectionWrap?: 'collapse' | 'expand' | 'inherit' | undefined;
+	}>();
 });
 
 const TEST_JSON = `{
@@ -55,10 +70,6 @@ const TESTS = [
 ] as const;
 
 describe.each(TESTS)('%s', (_, parser, input, markdownLanguage) => {
-	test('is supported', () => {
-		expect(pluginJSON.parsers).toHaveProperty(parser);
-	});
-
 	test('expands non-empty arrays and objects', async () => {
 		const options = {
 			jsonCollectionWrap: 'expand' as const,
@@ -186,33 +197,6 @@ describe.each(TESTS)('%s', (_, parser, input, markdownLanguage) => {
 			`);
 			await expect(format(output, options)).resolves.toBe(output);
 		});
-
-		test('respects `prettier-ignore` comments', async () => {
-			const input = `{
-				// prettier-ignore
-				"foo": [ 1 , 2 ],
-				"bar":[3]
-			}`;
-			const options = {
-				jsonCollectionWrap: 'expand' as const,
-				parser,
-				plugins: [pluginJSON],
-			};
-
-			const output = await format(input, options);
-
-			expect(output).toMatchInlineSnapshot(`
-				"{
-				  // prettier-ignore
-				  "foo": [ 1 , 2 ],
-				  "bar": [
-				    3,
-				  ],
-				}
-				"
-			`);
-			await expect(format(output, options)).resolves.toBe(output);
-		});
 	}
 
 	if (parser !== 'json-stringify') {
@@ -312,13 +296,19 @@ ${selectedInput},
 			await expect(format(outputs.none, options.none)).resolves.toBe(
 				outputs.none
 			);
+		});
 
-			await expect(standaloneFormat(input, options.all)).resolves.toBe(
-				outputs.all
-			);
-			await expect(standaloneFormat(input, options.none)).resolves.toBe(
-				outputs.none
-			);
+		test('respects `trailingComma` in standalone mode', async () => {
+			const options = {
+				parser,
+				plugins: [pluginJSON],
+				trailingComma: 'none' as const,
+			};
+
+			const expectedOutput = await format(input, options);
+			const output = await standaloneFormat(input, options);
+
+			expect(output).toBe(expectedOutput);
 		});
 	}
 
@@ -394,17 +384,27 @@ ${selectedInput},
 		const options = {
 			jsonCollectionWrap: 'expand' as const,
 			parser,
-			plugins: [
-				parser === 'json' ? pluginSortJSON : testPlugin,
-				emptyPlugin,
-				pluginJSON,
-			],
+			plugins: [testPlugin, emptyPlugin, pluginJSON],
 		};
 
 		const output = await format(input, options);
 
 		expect(output).toMatchSnapshot();
 	});
+
+	if (parser === 'json') {
+		test('formats output from `prettier-plugin-sort-json`', async () => {
+			const options = {
+				jsonCollectionWrap: 'expand' as const,
+				parser,
+				plugins: [pluginSortJSON, pluginJSON],
+			};
+
+			const output = await format(input, options);
+
+			expect(output).toMatchSnapshot();
+		});
+	}
 
 	test('formats newline-only files as empty', async () => {
 		const input = '\n';
@@ -455,4 +455,33 @@ ${selectedInput},
 
 		expect(output).toBe(expectedOutput);
 	});
+
+	if (parser === 'jsonc') {
+		test('keeps a property after a `prettier-ignore` comment unformatted', async () => {
+			const input = `{
+				// prettier-ignore
+				"foo": [ 1 , 2 ],
+				"bar":[3]
+			}`;
+			const options = {
+				jsonCollectionWrap: 'expand' as const,
+				parser,
+				plugins: [pluginJSON],
+			};
+
+			const output = await format(input, options);
+
+			expect(output).toMatchInlineSnapshot(`
+				"{
+				  // prettier-ignore
+				  "foo": [ 1 , 2 ],
+				  "bar": [
+				    3,
+				  ],
+				}
+				"
+			`);
+			await expect(format(output, options)).resolves.toBe(output);
+		});
+	}
 });

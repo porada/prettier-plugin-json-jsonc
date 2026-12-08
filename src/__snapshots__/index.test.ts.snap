@@ -72,7 +72,7 @@ exports[`JSON > expands non-empty arrays and objects 1`] = `
 "
 `;
 
-exports[`JSON > formats output from other plugins’ parser hooks 1`] = `
+exports[`JSON > formats output from \`prettier-plugin-sort-json\` 1`] = `
 "{
   "bar": /* Comment 2 */ [
     3
@@ -103,6 +103,16 @@ exports[`JSON > formats output from other plugins’ parser hooks 1`] = `
   "xyzzy": {
     "thud": 9
   }
+}
+"
+`;
+
+exports[`JSON > formats output from other plugins’ parser hooks 1`] = `
+"{
+  "foo": {},
+  "bar": [
+    "baz"
+  ]
 }
 "
 `;
