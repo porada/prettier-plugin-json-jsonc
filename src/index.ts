@@ -1,4 +1,4 @@
-import type { Parser, ParserOptions, Plugin } from 'prettier';
+import type { Parser, ParserOptions, Plugin, SupportOption } from 'prettier';
 import type { ParserName, PluginOptions } from './types/index.d.ts';
 import { parsers as babelParsers } from 'prettier/plugins/babel';
 import * as pluginEstree from 'prettier/plugins/estree';
@@ -10,10 +10,19 @@ import {
 } from './plugin-hooks/index.ts';
 import printJSON from './print-json/index.ts';
 
-const estreeOptions = (pluginEstree as Plugin).options!;
+/**
+ * Standalone Prettier needs these ESTree options to honor JSON defaults and
+ * explicit settings when the ESTree plugin is absent. Exporting more could
+ * override other plugins’ definitions of unrelated options.
+ */
+const estreeOptions = (pluginEstree as Plugin).options as Record<
+	'bracketSpacing' | 'objectWrap' | 'trailingComma',
+	SupportOption
+>;
 const { printers: estreePrinters } = pluginEstree;
 
 const PLUGIN_ESTREE_FORMAT = 'prettier-plugin-json-jsonc.estree';
+const PLUGIN_ESTREE_JSON_FORMAT = 'prettier-plugin-json-jsonc.estree-json';
 
 /**
  * Creates a parser that defers to the prior compatible parser before Prettier’s
@@ -81,7 +90,7 @@ function createParser(name: ParserName): Parser {
 		...babelParsers[name],
 		astFormat:
 			name === 'json-stringify'
-				? babelParsers[name].astFormat
+				? PLUGIN_ESTREE_JSON_FORMAT
 				: PLUGIN_ESTREE_FORMAT,
 		parse,
 		preprocess,
@@ -102,16 +111,21 @@ export const parsers: Plugin['parsers'] = {
 	'jsonc': createParser('jsonc'),
 };
 
+/**
+ * The private AST format gives `json-stringify` its native printer even in
+ * standalone mode without the ESTree plugin. Other parsers that use
+ * `estree-json` keep the printer Prettier selects for them.
+ */
 export const printers: Plugin['printers'] = {
 	[PLUGIN_ESTREE_FORMAT]: {
 		...estreePrinters.estree,
 		print: printJSON,
 	},
-	'estree-json': estreePrinters['estree-json'],
+	[PLUGIN_ESTREE_JSON_FORMAT]: estreePrinters['estree-json'],
 };
 
 export const options: Plugin['options'] = {
-	...estreeOptions,
+	bracketSpacing: estreeOptions.bracketSpacing,
 	jsonCollectionWrap: {
 		category: 'JSON',
 		description: 'Choose how non-empty arrays and objects wrap.',
@@ -133,6 +147,8 @@ export const options: Plugin['options'] = {
 			},
 		],
 	},
+	objectWrap: estreeOptions.objectWrap,
+	trailingComma: estreeOptions.trailingComma,
 };
 
 export type { PluginOptions };

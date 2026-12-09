@@ -18,9 +18,12 @@ test('exposes correct public API', () => {
 	expect(pluginJSON.parsers).toHaveProperty('json');
 	expect(pluginJSON.parsers).toHaveProperty('json-stringify');
 	expect(pluginJSON.parsers).toHaveProperty('jsonc');
-	expect(pluginJSON.printers).toHaveProperty('estree-json');
+	expect(pluginJSON.printers).not.toHaveProperty('estree-json');
 	expect(pluginJSON.printers).toHaveProperty(
 		'prettier-plugin-json-jsonc.estree'
+	);
+	expect(pluginJSON.printers).toHaveProperty(
+		'prettier-plugin-json-jsonc.estree-json'
 	);
 
 	expectTypeOf<PluginOptions>().toEqualTypeOf<{
@@ -475,4 +478,98 @@ ${selectedInput},
 			await expect(format(output, options)).resolves.toBe(output);
 		});
 	}
+});
+
+test('keeps another plugin’s `estree-json` printer for unrelated parsers', async () => {
+	const parserPlugin: Plugin = {
+		parsers: {
+			foo: { ...pluginBabel.parsers['json-stringify'] },
+		},
+	};
+	const printerPlugin: Plugin = {
+		printers: {
+			'estree-json': {
+				...pluginEstree.printers['estree-json'],
+				print: () => 'bar',
+			},
+		},
+	};
+	const input = '{"baz":[1]}';
+	const options = {
+		parser: 'foo',
+		plugins: [parserPlugin, printerPlugin],
+	};
+
+	const expectedOutput = await format(input, options);
+	const output = await format(input, {
+		...options,
+		plugins: [...options.plugins, pluginJSON],
+	});
+
+	expect(expectedOutput).toBe('bar');
+	expect(output).toBe(expectedOutput);
+});
+
+test.each([
+	[
+		'a copied printer map',
+		[{ ...pluginJSON, printers: { ...pluginJSON.printers } }],
+	],
+	[
+		'no printer map after this plugin',
+		[pluginJSON, { parsers: pluginJSON.parsers }],
+	],
+] as const)(
+	'keeps native `json-stringify` output for a wrapper with %s',
+	async (_, wrapperPlugins) => {
+		const printerPlugin: Plugin = {
+			printers: {
+				'estree-json': {
+					...pluginEstree.printers['estree-json'],
+					print: () => 'foo',
+				},
+			},
+		};
+		const input = '{"bar":[1]}';
+		const options = {
+			parser: 'json-stringify',
+			plugins: [...wrapperPlugins, printerPlugin],
+		};
+
+		const expectedOutput = await format(input, {
+			parser: 'json-stringify',
+		});
+		const output = await format(input, options);
+		const standaloneOutput = await standaloneFormat(input, options);
+
+		expect(output).toBe(expectedOutput);
+		expect(standaloneOutput).toBe(expectedOutput);
+	}
+);
+
+test('keeps other plugins’ definitions of unrelated ESTree options', async () => {
+	const testPlugin: Plugin = {
+		options: {
+			semi: {
+				category: 'JavaScript',
+				default: false,
+				description: 'Print semicolons.',
+				type: 'boolean',
+			},
+		},
+	};
+	const input = 'foo()';
+	const options = {
+		parser: 'babel',
+		plugins: [testPlugin],
+	};
+
+	const expectedOutput = await format(input, options);
+	const output = await format(input, {
+		...options,
+		plugins: [...options.plugins, pluginJSON],
+	});
+
+	expect(expectedOutput).toBe('foo()\n');
+	expect(output).toBe(expectedOutput);
 });
