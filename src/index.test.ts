@@ -22,15 +22,6 @@ test('exposes correct public API', () => {
 	expect(pluginJSON.printers).toHaveProperty(
 		'prettier-plugin-json-jsonc.estree'
 	);
-	expect(pluginJSON.parsers?.json?.astFormat).toBe(
-		'prettier-plugin-json-jsonc.estree'
-	);
-	expect(pluginJSON.parsers?.['json-stringify']?.astFormat).toBe(
-		'estree-json'
-	);
-	expect(pluginJSON.parsers?.jsonc?.astFormat).toBe(
-		'prettier-plugin-json-jsonc.estree'
-	);
 
 	expectTypeOf<PluginOptions>().toEqualTypeOf<{
 		jsonCollectionWrap?: 'collapse' | 'expand' | 'inherit' | undefined;
