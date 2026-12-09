@@ -3,26 +3,11 @@ import type { PluginOptions } from '../types/index.d.ts';
 import { doc } from 'prettier';
 import { printers as estreePrinters } from 'prettier/plugins/estree';
 
-type AttachedComment = {
-	leading?: boolean;
-	trailing?: boolean;
-};
-
 type JSONContainerType = 'array' | 'object';
 
 /**
- * Checks whether a node has comments that are neither leading nor trailing.
- */
-function hasDanglingComments(node: unknown): boolean {
-	const { comments } = node as { comments?: AttachedComment[] };
-	return (
-		comments?.some(({ leading, trailing }) => !leading && !trailing) ===
-		true
-	);
-}
-
-/**
- * Identifies arrays and objects that contain entries or dangling comments.
+ * Identifies arrays and objects with at least one item or property. Others,
+ * including those that contain only comments, keep Prettier’s layout.
  */
 function getNonEmptyJSONContainerType(
 	node: unknown
@@ -32,18 +17,16 @@ function getNonEmptyJSONContainerType(
 		return undefined;
 	}
 
-	const hasContents = hasDanglingComments(node);
-
 	switch (node.type) {
 		case 'ArrayExpression':
 			return (node as unknown as { elements: unknown[] }).elements
-				.length > 0 || hasContents
+				.length > 0
 				? 'array'
 				: undefined;
 
 		case 'ObjectExpression':
 			return (node as unknown as { properties: unknown[] }).properties
-				.length > 0 || hasContents
+				.length > 0
 				? 'object'
 				: undefined;
 
@@ -60,17 +43,6 @@ function unpackFill(currentDoc: Doc): Doc {
 		!Array.isArray(currentDoc) &&
 		currentDoc.type === 'fill'
 		? currentDoc.parts
-		: currentDoc;
-}
-
-/**
- * Forces a group document to break without changing nested groups.
- */
-function forceDirectGroupToBreak(currentDoc: Doc): Doc {
-	return typeof currentDoc !== 'string' &&
-		!Array.isArray(currentDoc) &&
-		currentDoc.type === 'group'
-		? { ...currentDoc, break: true }
 		: currentDoc;
 }
 
@@ -105,6 +77,132 @@ function mapNativeContainerGroup(
 }
 
 /**
+ * Recognizes a `hardline` by its non-literal hard line and `breakParent`.
+ */
+function isHardline(currentDoc: Doc | undefined): boolean {
+	if (!Array.isArray(currentDoc) || currentDoc.length !== 2) {
+		return false;
+	}
+
+	const [line, breakParent] = currentDoc;
+
+	return (
+		typeof line === 'object' &&
+		!Array.isArray(line) &&
+		line.type === 'line' &&
+		line.hard === true &&
+		line.literal !== true &&
+		typeof breakParent === 'object' &&
+		!Array.isArray(breakParent) &&
+		breakParent.type === 'break-parent'
+	);
+}
+
+/**
+ * Checks whether a document is an ordinary `line`, which prints a space in flat
+ * mode and a newline in break mode.
+ */
+function isLine(currentDoc: Doc | undefined): boolean {
+	return (
+		typeof currentDoc === 'object' &&
+		!Array.isArray(currentDoc) &&
+		currentDoc.type === 'line' &&
+		currentDoc.hard !== true &&
+		currentDoc.soft !== true
+	);
+}
+
+/**
+ * Keeps blank lines between object properties or concise numeric array items
+ * only when the collection breaks. Comments print with their entries. A fill
+ * decides each separator independently, so use the array’s group to keep blank
+ * lines even where adjacent items fit.
+ */
+function softenBlankLineSeparators(entries: Doc, groupId: symbol): Doc {
+	/* v8 ignore if -- @preserve */
+	if (!Array.isArray(entries)) {
+		return entries;
+	}
+
+	return entries.map((entry): Doc => {
+		if (
+			Array.isArray(entry) &&
+			entry[0] === ',' &&
+			isLine(entry[1]) &&
+			isHardline(entry[2])
+		) {
+			return [
+				...entry.slice(0, 2),
+				doc.builders.softline,
+				...entry.slice(3),
+			];
+		}
+
+		if (
+			typeof entry === 'object' &&
+			!Array.isArray(entry) &&
+			entry.type === 'fill'
+		) {
+			return {
+				...entry,
+				parts: entry.parts.map((part, index): Doc => {
+					if (
+						index % 2 === 1 &&
+						Array.isArray(part) &&
+						part.length === 2 &&
+						part.every(isHardline)
+					) {
+						return doc.builders.ifBreak(
+							[
+								doc.builders.hardlineWithoutBreakParent,
+								doc.builders.hardlineWithoutBreakParent,
+							],
+							doc.builders.line,
+							{ groupId }
+						);
+					}
+
+					return part;
+				}),
+			};
+		}
+
+		return entry;
+	});
+}
+
+/**
+ * Lets a collection fit on one line despite blank lines in the source.
+ */
+function collapseContainerGroup(group: doc.builders.Group): doc.builders.Group {
+	/* v8 ignore if -- @preserve */
+	if (!Array.isArray(group.contents)) {
+		return { ...group, break: false };
+	}
+
+	const groupId = group.id ?? Symbol('json-collection');
+
+	return {
+		...group,
+		break: false,
+		contents: group.contents.map((child): Doc =>
+			typeof child === 'object' &&
+			!Array.isArray(child) &&
+			child.type === 'indent'
+				? {
+						...child,
+						contents: softenBlankLineSeparators(
+							child.contents,
+							groupId
+						),
+					}
+				: child
+		),
+		id: groupId,
+	};
+}
+
+/**
  * Applies the selected wrapping mode. `inherit` preserves Prettier’s output.
  */
 function applyJSONCollectionWrapping(
@@ -119,10 +217,7 @@ function applyJSONCollectionWrapping(
 	}
 
 	if (collectionWrap === 'collapse') {
-		return mapNativeContainerGroup(printed, (group) => ({
-			...group,
-			break: false,
-		}));
+		return mapNativeContainerGroup(printed, collapseContainerGroup);
 	}
 
 	return mapNativeContainerGroup(printed, (group) => ({
@@ -131,7 +226,7 @@ function applyJSONCollectionWrapping(
 		contents:
 			containerType === 'array'
 				? doc.utils.mapDoc(group.contents, unpackFill)
-				: forceDirectGroupToBreak(group.contents),
+				: group.contents,
 	}));
 }
 

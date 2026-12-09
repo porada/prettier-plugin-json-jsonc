@@ -56,7 +56,7 @@ test('expands non-empty arrays and objects', async () => {
 	`);
 });
 
-test('preserves dangling comments in arrays', async () => {
+test('keeps native layout for arrays with only a comment', async () => {
 	const output = await format('{"foo":[/* Comment */]}', {
 		jsonCollectionWrap: 'expand',
 		parser: 'jsonc',
@@ -65,15 +65,13 @@ test('preserves dangling comments in arrays', async () => {
 
 	expect(output).toMatchInlineSnapshot(`
 		"{
-		  "foo": [
-		    /* Comment */
-		  ],
+		  "foo": [/* Comment */],
 		}
 		"
 	`);
 });
 
-test('preserves dangling comments in nested containers', async () => {
+test('keeps native layout for nested objects with only a comment', async () => {
 	const output = await format('{"foo":[{/* Comment */}]}', {
 		jsonCollectionWrap: 'expand',
 		parser: 'jsonc',
@@ -83,16 +81,14 @@ test('preserves dangling comments in nested containers', async () => {
 	expect(output).toMatchInlineSnapshot(`
 		"{
 		  "foo": [
-		    {
-		      /* Comment */
-		    },
+		    {/* Comment */},
 		  ],
 		}
 		"
 	`);
 });
 
-test('preserves dangling comments in objects', async () => {
+test('keeps native layout for objects with only a comment', async () => {
 	const output = await format('{"foo":{/* Comment */}}', {
 		jsonCollectionWrap: 'expand',
 		parser: 'jsonc',
@@ -101,9 +97,7 @@ test('preserves dangling comments in objects', async () => {
 
 	expect(output).toMatchInlineSnapshot(`
 		"{
-		  "foo": {
-		    /* Comment */
-		  },
+		  "foo": {/* Comment */},
 		}
 		"
 	`);

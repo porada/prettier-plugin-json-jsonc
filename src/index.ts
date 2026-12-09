@@ -128,12 +128,14 @@ export const options: Plugin['options'] = {
 	bracketSpacing: estreeOptions.bracketSpacing,
 	jsonCollectionWrap: {
 		category: 'JSON',
-		description: 'Choose how non-empty arrays and objects wrap.',
+		description:
+			'Choose how arrays with items and objects with properties wrap.',
 		type: 'choice',
 		default: 'inherit',
 		choices: [
 			{
-				description: 'Use one line when the collection fits.',
+				description:
+					'Use one line when the collection fits and its contents don’t require line breaks.',
 				value: 'collapse',
 			},
 			{

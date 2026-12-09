@@ -2,9 +2,10 @@ import type { Parser, ParserOptions, Plugin } from 'prettier';
 
 export interface PluginOptions {
 	/**
-	 * Choose how non-empty arrays and objects wrap. `collapse` uses one line
-	 * when they fit. `expand` puts each item or property on its own line.
-	 * `inherit` follows the current parser’s wrapping rules.
+	 * Choose how arrays with items and objects with properties wrap. `collapse`
+	 * uses one line when they fit and their contents don’t require line breaks.
+	 * `expand` puts each item or property on its own line. `inherit` follows the
+	 * current parser’s wrapping rules.
 	 *
 	 * @default 'inherit'
 	 */

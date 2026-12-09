@@ -360,6 +360,150 @@ ${selectedInput},
 		).resolves.toBe(outputs.inherit);
 	});
 
+	if (parser !== 'json-stringify') {
+		test('collapses collections with blank lines between entries', async () => {
+			const input = `{
+				"foo": [1,
+
+					2],
+
+				"bar": { "baz": 3,
+
+					"qux": [-1,
+
+						2.5] }
+			}`;
+			const options = {
+				jsonCollectionWrap: 'collapse' as const,
+				parser,
+				plugins: [pluginJSON],
+			};
+
+			const output = await format(input, options);
+
+			expect(output).toMatchInlineSnapshot(`
+				"{ "foo": [1, 2], "bar": { "baz": 3, "qux": [-1, 2.5] } }
+				"
+			`);
+			await expect(format(output, options)).resolves.toBe(output);
+		});
+
+		test('collapses collections with inline comments beside blank lines', async () => {
+			const input = `{
+				"foo": 1,
+
+				/* Comment 1 */ "bar": [2,
+
+					/* Comment 2 */ 3]
+			}`;
+			const options = {
+				jsonCollectionWrap: 'collapse' as const,
+				parser,
+				plugins: [pluginJSON],
+			};
+
+			const output = await format(input, options);
+
+			expect(output).toMatchInlineSnapshot(`
+				"{ "foo": 1, /* Comment 1 */ "bar": [2, /* Comment 2 */ 3] }
+				"
+			`);
+			await expect(format(output, options)).resolves.toBe(output);
+		});
+
+		test.each([
+			[
+				'exceed the print width',
+				'{"foo":[100,\n\n200,\n\n3000],\n\n"bar":1}',
+				{ printWidth: 20 },
+			],
+			[
+				'contain a block comment on its own line',
+				'{"foo":1,\n\n/* Comment */\n"bar":2}',
+				{},
+			],
+			['contain a line comment', '[1,\n\n// Comment\n2]', {}],
+			[
+				'contain several dangling block comments',
+				'{"foo":{/* Comment 1 */ /* Comment 2 */},\n\n"bar":1}',
+				{},
+			],
+		])(
+			'keeps blank lines in collections that %s',
+			async (_, input, extraOptions) => {
+				const options = {
+					jsonCollectionWrap: 'collapse' as const,
+					parser,
+					plugins: [pluginJSON],
+					...extraOptions,
+				};
+
+				const expectedOutput = await format(input, {
+					parser,
+					...extraOptions,
+				});
+
+				expect(expectedOutput).toContain('\n\n');
+
+				const output = await format(input, options);
+
+				expect(output).toBe(expectedOutput);
+				await expect(format(output, options)).resolves.toBe(output);
+			}
+		);
+
+		test.each([
+			['an array', '[/* Comment */]'],
+			['an object', '{/* Comment */}'],
+		])(
+			'keeps native layout for %s with only a comment',
+			async (_, input) => {
+				const options = {
+					collapse: {
+						jsonCollectionWrap: 'collapse' as const,
+						parser,
+						plugins: [pluginJSON],
+					},
+					expand: {
+						jsonCollectionWrap: 'expand' as const,
+						parser,
+						plugins: [pluginJSON],
+					},
+					inherit: {
+						jsonCollectionWrap: 'inherit' as const,
+						parser,
+						plugins: [pluginJSON],
+					},
+				};
+
+				const expectedOutput = await format(input, { parser });
+
+				expect(expectedOutput).toBe(`${input}\n`);
+
+				const outputs = {
+					collapse: await format(input, options.collapse),
+					expand: await format(input, options.expand),
+					inherit: await format(input, options.inherit),
+				};
+
+				expect(outputs).toStrictEqual({
+					collapse: expectedOutput,
+					expand: expectedOutput,
+					inherit: expectedOutput,
+				});
+				await expect(
+					format(outputs.collapse, options.collapse)
+				).resolves.toBe(outputs.collapse);
+				await expect(
+					format(outputs.expand, options.expand)
+				).resolves.toBe(outputs.expand);
+				await expect(
+					format(outputs.inherit, options.inherit)
+				).resolves.toBe(outputs.inherit);
+			}
+		);
+	}
+
 	test('formats output from other plugins’ parser hooks', async () => {
 		const testPlugin: Plugin = {
 			parsers: {

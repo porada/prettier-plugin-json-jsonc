@@ -98,9 +98,10 @@ In addition to Prettier’s [built-in options](https://prettier.io/docs/options)
 ```ts
 interface PluginOptions {
     /**
-     * Choose how non-empty arrays and objects wrap. `collapse` uses one line
-     * when they fit. `expand` puts each item or property on its own line.
-     * `inherit` follows the current parser’s wrapping rules.
+     * Choose how arrays with items and objects with properties wrap. `collapse`
+     * uses one line when they fit and their contents don’t require line breaks.
+     * `expand` puts each item or property on its own line. `inherit` follows the
+     * current parser’s wrapping rules.
      *
      * @default 'inherit'
      */
@@ -112,7 +113,7 @@ interface PluginOptions {
 
 ### How do `expand` and `collapse` affect JSON wrapping?
 
-With `expand`, each array item and object property starts on a separate line. Empty arrays and objects stay compact.
+With `expand`, each array item and object property starts on a separate line. In every mode, `[]` and `{}` stay compact, and collections containing only comments keep Prettier’s layout.
 
 ```json
 {
@@ -126,7 +127,7 @@ With `expand`, each array item and object property starts on a separate line. Em
 }
 ```
 
-With `collapse`, collections are formatted on a single line when they fit within the configured `printWidth`.
+With `collapse`, a collection that fits within the configured `printWidth` uses one line, even when blank lines separate its entries. A block comment can share that line with an entry. The collection still wraps if Prettier requires a line break for a comment, such as a block comment on its own line between two properties or multiple block comments in an otherwise empty collection.
 
 <!-- prettier-ignore -->
 ```json
