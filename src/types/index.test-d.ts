@@ -14,6 +14,7 @@ test('exposes valid types', () => {
 	expectTypeOf<ParserDelegation>().toEqualTypeOf<{
 		hook: ParserHookName;
 		parserName: ParserName;
+		plugins: ParserOptions['plugins'];
 		resolveNext: () => Promise<ResolvedPriorParser | undefined>;
 	}>();
 

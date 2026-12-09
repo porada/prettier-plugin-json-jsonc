@@ -29,6 +29,28 @@ function createJSONWrapperPlugin(parser: Parser): Plugin {
 	};
 }
 
+const PARSER_REGISTRATIONS = {
+	copied: (parser: Parser) => ({ ...parser }),
+	inherited: (parser: Parser) => Object.create(parser) as Parser,
+	lazy: (parser: Parser) => async () => {
+		await Promise.resolve();
+		return parser;
+	},
+};
+
+function createRegisteredPlugin(
+	registration: keyof typeof PARSER_REGISTRATIONS
+): Plugin {
+	const registerParser = PARSER_REGISTRATIONS[registration];
+
+	const parsers = {
+		json: registerParser(getDirectParser(pluginJSON, 'json')),
+		jsonc: registerParser(getDirectParser(pluginJSON, 'jsonc')),
+	};
+
+	return { parsers, printers: pluginJSON.printers } as unknown as Plugin;
+}
+
 function createLocationFunctions(): Pick<Parser, 'locEnd' | 'locStart'> {
 	return {
 		locEnd: (node) => babelParsers.json.locEnd(node),
@@ -147,6 +169,28 @@ test('returns `undefined` without a prior parser', async () => {
 
 	await expect(resolvePriorParser(options, 'parse')).resolves.toBeUndefined();
 	await expect(resolvePriorParser(options, 'parse')).resolves.toBeUndefined();
+});
+
+test('resolves prior parsers from callable plugin values', async () => {
+	const priorParser = { ...babelParsers.json };
+
+	const resolvePriorParser = createPriorParserResolver(
+		'json',
+		babelParsers.json.astFormat,
+		getDirectParser(pluginJSON, 'json')
+	);
+
+	const options = {
+		parser: 'json',
+		plugins: [
+			Object.assign(() => undefined, { parsers: { json: priorParser } }),
+			pluginJSON,
+		],
+	} as unknown as ParserOptions;
+
+	const resolvedParser = await resolvePriorParser(options, 'parse');
+
+	expect(resolvedParser?.parser).toBe(priorParser);
 });
 
 test('doesn’t resolve canonical parsers for aliased exports', async () => {
@@ -285,6 +329,7 @@ test.each(['parse', 'preprocess'] as const)(
 					delegation: {
 						hook,
 						parserName: 'json',
+						plugins: [],
 						resolveNext: vi.fn().mockResolvedValue(undefined),
 					},
 					lifecycleState,
@@ -344,6 +389,7 @@ test.each(['parse', 'preprocess'] as const)(
 					delegation: {
 						hook,
 						parserName: 'json',
+						plugins: [],
 						resolveNext: vi.fn().mockResolvedValue(undefined),
 					},
 					lifecycleState,
@@ -389,6 +435,7 @@ test.each(['parse', 'preprocess'] as const)(
 					delegation: {
 						hook,
 						parserName: 'json',
+						plugins: [],
 						resolveNext: vi.fn().mockResolvedValue(undefined),
 					},
 					lifecycleState,
@@ -788,6 +835,57 @@ test('ignores plugins with an `undefined` parser map', async () => {
 	});
 
 	expect(output).toBe(expectedOutput);
+});
+
+test.each(['json', 'json-stringify', 'jsonc'] as const)(
+	'runs prior hooks from a callable parser map with the `%s` parser',
+	async (parserName) => {
+		const preprocess = vi.fn((text: string) => text.replace('[', '[2,'));
+
+		const registry: Record<string, Parser> = {
+			[parserName]: { ...babelParsers[parserName], preprocess },
+		};
+
+		const priorPlugin: Plugin = {
+			parsers: Object.assign(() => undefined, registry),
+		};
+
+		const expectedOutput = await format('{"foo":[2,1]}', {
+			parser: parserName,
+			plugins: [pluginJSON],
+		});
+
+		const output = await format(TEST_JSON, {
+			parser: parserName,
+			plugins: [priorPlugin, pluginJSON],
+		});
+
+		expect(output).toBe(expectedOutput);
+		expect(preprocess).toHaveBeenCalledTimes(1);
+	}
+);
+
+test('ignores parser names a callable parser map inherits', async () => {
+	const preprocess = vi.fn((text: string) => text.replace('[', '[2,'));
+
+	const priorPlugin: Plugin = {
+		parsers: Object.setPrototypeOf(() => undefined, {
+			json: { ...babelParsers.json, preprocess },
+		}) as Plugin['parsers'],
+	};
+
+	const expectedOutput = await format(TEST_JSON, {
+		parser: 'json',
+		plugins: [pluginJSON],
+	});
+
+	const output = await format(TEST_JSON, {
+		parser: 'json',
+		plugins: [priorPlugin, pluginJSON],
+	});
+
+	expect(output).toBe(expectedOutput);
+	expect(preprocess).not.toHaveBeenCalled();
 });
 
 test.each([
@@ -1264,39 +1362,48 @@ test('continues to prior parsers through copied wrappers', async () => {
 	expect(output).toBe(expectedOutput);
 });
 
-test('avoids recursion through wrappers that inherit from the current parser', async () => {
-	const parser = getDirectParser(pluginJSON, 'json');
-	let parseCallCount = 0;
+test.each([
+	['parse', 'after this plugin'],
+	['parse', 'alone'],
+	['parse', 'before this plugin'],
+	['preprocess', 'after this plugin'],
+	['preprocess', 'alone'],
+	['preprocess', 'before this plugin'],
+] as const)(
+	'applies an inheriting wrapper’s `%s` override once when the wrapper is %s',
+	async (hookName, placement) => {
+		const parser = getDirectParser(pluginJSON, 'json');
 
-	const wrapperParser = {
-		parse: (text: string, options: ParserOptions) => {
-			parseCallCount += 1;
+		const hook = vi.fn((text: string, options: ParserOptions) =>
+			parser[hookName]!(text.replace('[', '[2,'), options)
+		);
 
-			if (parseCallCount > 1) {
-				throw new Error();
-			}
+		const wrapperParser = Object.assign(Object.create(parser) as Parser, {
+			[hookName]: hook,
+		});
 
-			return parser.parse(text, options);
-		},
-	} as unknown as Parser;
+		const wrapperPlugin = createJSONWrapperPlugin(wrapperParser);
 
-	Object.setPrototypeOf(wrapperParser, parser);
+		const expectedOutput = await format('{"foo":[2,1]}', {
+			parser: 'json',
+			plugins: [pluginJSON],
+		});
 
-	const wrapperPlugin = createJSONWrapperPlugin(wrapperParser);
+		const plugins = {
+			'after this plugin': [pluginJSON, wrapperPlugin],
+			'alone': [wrapperPlugin],
+			'before this plugin': [wrapperPlugin, pluginJSON],
+		}[placement];
 
-	const expectedOutput = await format(TEST_JSON, {
-		parser: 'json',
-		plugins: [wrapperPlugin],
-	});
+		const output = await format(TEST_JSON, {
+			parser: 'json',
+			plugins,
+		});
 
-	const output = await format(TEST_JSON, {
-		parser: 'json',
-		plugins: [wrapperPlugin, pluginJSON],
-	});
-
-	expect(output).toBe(expectedOutput);
-	expect(parseCallCount).toBe(1);
-});
+		expect(output).toBe(expectedOutput);
+		expect(hook).toHaveBeenCalledTimes(1);
+	}
+);
 
 test('matches the wrapper’s output when it reuses the current `parse` function', async () => {
 	const parser = getDirectParser(pluginJSON, 'json');
@@ -1337,6 +1444,65 @@ test('rejects incompatible wrappers before skipping shared hooks', async () => {
 	);
 });
 
+test('rejects incompatible inherited wrappers before skipping shared hooks', async () => {
+	const parser = getDirectParser(pluginJSON, 'json');
+
+	const wrapperParser = Object.assign(Object.create(parser) as Parser, {
+		astFormat: 'incompatible-json',
+	});
+
+	const wrapperPlugin = createJSONWrapperPlugin(wrapperParser);
+
+	await expect(
+		format(TEST_JSON, {
+			parser: 'json',
+			plugins: [wrapperPlugin, pluginJSON],
+		})
+	).rejects.toThrowErrorMatchingInlineSnapshot(
+		`[TypeError: [prettier-plugin-json-jsonc] Unsupported AST format for the \`json\` parser. Expected \`estree\` or \`prettier-plugin-json-jsonc.estree\`, received \`incompatible-json\`]`
+	);
+});
+
+test.each([
+	['copied', 'parse'],
+	['copied', 'preprocess'],
+	['inherited', 'parse'],
+	['inherited', 'preprocess'],
+] as const)(
+	'runs a selected %s wrapper’s `%s` hook with its own AST format once',
+	async (wrapperKind, hookName) => {
+		const parser = getDirectParser(pluginJSON, 'json');
+
+		const hook = vi.fn((text: string, options: ParserOptions) =>
+			parser[hookName]!(text.replace('[', '[2,'), options)
+		);
+
+		const wrapperParser = Object.assign(
+			wrapperKind === 'copied'
+				? { ...parser }
+				: (Object.create(parser) as Parser),
+			{ astFormat: 'custom-json', [hookName]: hook }
+		);
+
+		const wrapperPlugin: Plugin = {
+			parsers: { json: wrapperParser },
+			printers: { 'custom-json': estreePrinters.estree },
+		};
+
+		const expectedOutput = await format('{"foo":[2,1]}', {
+			parser: 'json',
+		});
+
+		const output = await format(TEST_JSON, {
+			parser: 'json',
+			plugins: [pluginJSON, wrapperPlugin],
+		});
+
+		expect(output).toBe(expectedOutput);
+		expect(hook).toHaveBeenCalledTimes(1);
+	}
+);
+
 test('avoids recursion through wrappers that copy `preprocess`', async () => {
 	const parser = getDirectParser(pluginJSON, 'json');
 	const wrapperPlugin = createJSONWrapperPlugin({
@@ -1356,6 +1522,598 @@ test('avoids recursion through wrappers that copy `preprocess`', async () => {
 
 	expect(output).toBe(expectedOutput);
 });
+
+test.each([
+	['parse', 'copied'],
+	['parse', 'custom'],
+	['preprocess', 'copied'],
+	['preprocess', 'custom'],
+] as const)(
+	'runs a prior `json` `%s` hook calling `jsonc` and a %s `jsonc` parser once',
+	async (hookName, jsoncParserKind) => {
+		const jsoncParser = getDirectParser(pluginJSON, 'jsonc');
+
+		const callingHook = vi.fn((text: string, options: ParserOptions) =>
+			jsoncParser[hookName]!(text.replace('[', '[2,'), options)
+		);
+
+		const priorJSONCHook = vi.fn((text: string, options: ParserOptions) =>
+			jsoncParser[hookName]!(text.replace('[', '[3,'), options)
+		);
+
+		const callingPlugin: Plugin = {
+			parsers: {
+				json: { ...babelParsers.json, [hookName]: callingHook },
+			},
+		};
+
+		const priorJSONCPlugin: Plugin = {
+			parsers: {
+				jsonc: {
+					...(jsoncParserKind === 'copied'
+						? jsoncParser
+						: babelParsers.jsonc),
+					[hookName]: priorJSONCHook,
+				},
+			},
+		};
+
+		const expectedOutput = await format('{"foo":[3,2,1]}', {
+			parser: 'json',
+			plugins: [pluginJSON],
+		});
+
+		const output = await format(TEST_JSON, {
+			parser: 'json',
+			plugins: [priorJSONCPlugin, callingPlugin, pluginJSON],
+		});
+
+		expect(output).toBe(expectedOutput);
+		expect(callingHook).toHaveBeenCalledTimes(1);
+		expect(priorJSONCHook).toHaveBeenCalledTimes(1);
+	}
+);
+
+test.each(['parse', 'preprocess'] as const)(
+	'runs a `%s` hook shared by prior `json` and `jsonc` parsers once',
+	async (hookName) => {
+		const jsoncParser = getDirectParser(pluginJSON, 'jsonc');
+
+		const hook = vi.fn((text: string, options: ParserOptions) =>
+			jsoncParser[hookName]!(text.replace('[', '[2,'), options)
+		);
+
+		const priorParser: Parser = { ...babelParsers.jsonc, [hookName]: hook };
+
+		const priorPlugin: Plugin = {
+			parsers: { json: priorParser, jsonc: priorParser },
+		};
+
+		const expectedOutput = await format('{"foo":[2,1]}', {
+			parser: 'json',
+			plugins: [pluginJSON],
+		});
+
+		const output = await format(TEST_JSON, {
+			parser: 'json',
+			plugins: [priorPlugin, pluginJSON],
+		});
+
+		expect(output).toBe(expectedOutput);
+		expect(hook).toHaveBeenCalledTimes(1);
+	}
+);
+
+test.each(['parse', 'preprocess'] as const)(
+	'runs each prior `%s` hook once when `jsonc` delegates to `json` and back',
+	async (hookName) => {
+		const jsonParser = getDirectParser(pluginJSON, 'json');
+		const jsoncParser = getDirectParser(pluginJSON, 'jsonc');
+
+		const jsonHook = vi
+			.fn<(text: string, options: ParserOptions) => unknown>()
+			.mockImplementationOnce((text, options) =>
+				jsoncParser[hookName]!(text.replace('[', '[3,'), options)
+			);
+
+		const jsoncHook = vi
+			.fn<(text: string, options: ParserOptions) => unknown>()
+			.mockImplementationOnce((text, options) =>
+				jsonParser[hookName]!(text.replace('[', '[2,'), options)
+			);
+
+		const priorJSONPlugin: Plugin = {
+			parsers: {
+				json: { ...babelParsers.json, [hookName]: jsonHook },
+			},
+		};
+
+		const priorJSONCPlugin: Plugin = {
+			parsers: {
+				jsonc: { ...babelParsers.jsonc, [hookName]: jsoncHook },
+			},
+		};
+
+		const expectedOutput = await format('{"foo":[3,2,1]}', {
+			parser: 'jsonc',
+			plugins: [pluginJSON],
+		});
+
+		const output = await format(TEST_JSON, {
+			parser: 'jsonc',
+			plugins: [priorJSONPlugin, priorJSONCPlugin, pluginJSON],
+		});
+
+		expect(output).toBe(expectedOutput);
+		expect(jsonHook).toHaveBeenCalledTimes(1);
+		expect(jsoncHook).toHaveBeenCalledTimes(1);
+	}
+);
+
+test.each([
+	['`jsonc` parser with its own AST format', 'parse'],
+	['`jsonc` parser with its own AST format', 'preprocess'],
+	['compatible `jsonc` parser', 'parse'],
+	['compatible `jsonc` parser', 'preprocess'],
+	['copied `jsonc` wrapper', 'parse'],
+	['copied `jsonc` wrapper', 'preprocess'],
+] as const)(
+	'skips a later %s when a prior `json` `%s` hook calls `jsonc`',
+	async (laterParserLabel, hookName) => {
+		const jsoncParser = getDirectParser(pluginJSON, 'jsonc');
+
+		const callingHook = vi.fn((text: string, options: ParserOptions) =>
+			jsoncParser[hookName]!(text.replace('[', '[2,'), options)
+		);
+
+		const priorJSONCHook = vi.fn((text: string, options: ParserOptions) =>
+			jsoncParser[hookName]!(text.replace('[', '[3,'), options)
+		);
+
+		const laterJSONCHook = vi.fn((text: string, options: ParserOptions) =>
+			jsoncParser[hookName]!(text.replace('[', '[9,'), options)
+		);
+
+		const callingPlugin: Plugin = {
+			parsers: {
+				json: { ...babelParsers.json, [hookName]: callingHook },
+			},
+		};
+
+		const priorJSONCPlugin: Plugin = {
+			parsers: {
+				jsonc: { ...babelParsers.jsonc, [hookName]: priorJSONCHook },
+			},
+		};
+
+		const laterJSONCParser = {
+			'`jsonc` parser with its own AST format': {
+				...babelParsers.jsonc,
+				astFormat: 'custom-jsonc',
+				[hookName]: laterJSONCHook,
+			},
+			'compatible `jsonc` parser': {
+				...babelParsers.jsonc,
+				[hookName]: laterJSONCHook,
+			},
+			'copied `jsonc` wrapper': {
+				...jsoncParser,
+				[hookName]: laterJSONCHook,
+			},
+		}[laterParserLabel];
+
+		const laterJSONCPlugin: Plugin = {
+			parsers: { jsonc: laterJSONCParser },
+		};
+
+		const expectedOutput = await format('{"foo":[3,2,1]}', {
+			parser: 'json',
+			plugins: [pluginJSON],
+		});
+
+		const output = await format(TEST_JSON, {
+			parser: 'json',
+			plugins: [
+				priorJSONCPlugin,
+				callingPlugin,
+				pluginJSON,
+				laterJSONCPlugin,
+			],
+		});
+
+		expect(output).toBe(expectedOutput);
+		expect(callingHook).toHaveBeenCalledTimes(1);
+		expect(priorJSONCHook).toHaveBeenCalledTimes(1);
+		expect(laterJSONCHook).not.toHaveBeenCalled();
+	}
+);
+
+test.each(['parse', 'preprocess'] as const)(
+	'runs prior `jsonc` parsers for each call from a prior `json` `%s` hook',
+	async (hookName) => {
+		const jsoncParser = getDirectParser(pluginJSON, 'jsonc');
+
+		const callingHook = vi.fn(
+			async (text: string, options: ParserOptions) => {
+				const callingText = text.replace('[', '[2,');
+				await jsoncParser[hookName]!(callingText, options);
+				return jsoncParser[hookName]!(callingText, options);
+			}
+		);
+
+		const priorJSONCHook = vi.fn((text: string, options: ParserOptions) =>
+			jsoncParser[hookName]!(text.replace('[', '[3,'), options)
+		);
+
+		const laterJSONCHook = vi.fn((text: string, options: ParserOptions) =>
+			jsoncParser[hookName]!(text.replace('[', '[9,'), options)
+		);
+
+		const callingPlugin: Plugin = {
+			parsers: {
+				json: { ...babelParsers.json, [hookName]: callingHook },
+			},
+		};
+
+		const priorJSONCPlugin: Plugin = {
+			parsers: {
+				jsonc: { ...babelParsers.jsonc, [hookName]: priorJSONCHook },
+			},
+		};
+
+		const laterJSONCPlugin: Plugin = {
+			parsers: {
+				jsonc: { ...babelParsers.jsonc, [hookName]: laterJSONCHook },
+			},
+		};
+
+		const expectedOutput = await format('{"foo":[3,2,1]}', {
+			parser: 'json',
+			plugins: [pluginJSON],
+		});
+
+		const output = await format(TEST_JSON, {
+			parser: 'json',
+			plugins: [
+				priorJSONCPlugin,
+				callingPlugin,
+				pluginJSON,
+				laterJSONCPlugin,
+			],
+		});
+
+		expect(output).toBe(expectedOutput);
+		expect(callingHook).toHaveBeenCalledTimes(1);
+		expect(priorJSONCHook).toHaveBeenCalledTimes(2);
+		expect(laterJSONCHook).not.toHaveBeenCalled();
+	}
+);
+
+test.each(['parse', 'preprocess'] as const)(
+	'runs prior `jsonc` hooks on cross-instance `%s` calls with direct registration',
+	async (hookName) => {
+		vi.resetModules();
+
+		const firstPlugin = await import('../index.ts');
+
+		vi.resetModules();
+
+		const secondPlugin = await import('../index.ts');
+		const jsoncParser = getDirectParser(firstPlugin, 'jsonc');
+
+		const callingHook = vi.fn((text: string, options: ParserOptions) =>
+			jsoncParser[hookName]!(text.replace('[', '[2,'), options)
+		);
+
+		const priorJSONCHook = vi.fn((text: string, options: ParserOptions) =>
+			jsoncParser[hookName]!(text.replace('[', '[3,'), options)
+		);
+
+		const laterJSONCHook = vi.fn((text: string, options: ParserOptions) =>
+			jsoncParser[hookName]!(text.replace('[', '[9,'), options)
+		);
+
+		const callingPlugin: Plugin = {
+			parsers: {
+				json: { ...babelParsers.json, [hookName]: callingHook },
+			},
+		};
+
+		const priorJSONCPlugin: Plugin = {
+			parsers: {
+				jsonc: { ...babelParsers.jsonc, [hookName]: priorJSONCHook },
+			},
+		};
+
+		const laterJSONCPlugin: Plugin = {
+			parsers: {
+				jsonc: { ...babelParsers.jsonc, [hookName]: laterJSONCHook },
+			},
+		};
+
+		const expectedOutput = await format('{"foo":[3,2,1]}', {
+			parser: 'json',
+			plugins: [secondPlugin],
+		});
+
+		const output = await format(TEST_JSON, {
+			parser: 'json',
+			plugins: [
+				priorJSONCPlugin,
+				callingPlugin,
+				secondPlugin,
+				laterJSONCPlugin,
+			],
+		});
+
+		expect(output).toBe(expectedOutput);
+		expect(callingHook).toHaveBeenCalledTimes(1);
+		expect(priorJSONCHook).toHaveBeenCalledTimes(1);
+		expect(laterJSONCHook).not.toHaveBeenCalled();
+	}
+);
+
+test.each(['parse', 'preprocess'] as const)(
+	'forwards the filtered list a `json` `%s` hook sets to the original `jsonc` hook',
+	async (hookName) => {
+		const jsoncParser = getDirectParser(pluginJSON, 'jsonc');
+		let observedPlugins: ParserOptions['plugins'] | undefined;
+
+		const replacementHook = vi.fn(() => {
+			throw new Error();
+		});
+
+		const replacementPlugin: Plugin = {
+			parsers: {
+				jsonc: { ...babelParsers.jsonc, [hookName]: replacementHook },
+			},
+		};
+
+		const callingHook = vi.fn((text: string, options: ParserOptions) => {
+			options.plugins = [replacementPlugin, pluginJSON];
+			return jsoncParser[hookName]!(text, options);
+		});
+
+		const priorJSONCHook = vi.fn((text: string, options: ParserOptions) => {
+			observedPlugins = options.plugins;
+			return jsoncParser[hookName]!(text, options);
+		});
+
+		const callingPlugin: Plugin = {
+			parsers: {
+				json: { ...babelParsers.json, [hookName]: callingHook },
+			},
+		};
+
+		const priorJSONCPlugin: Plugin = {
+			parsers: {
+				jsonc: { ...babelParsers.jsonc, [hookName]: priorJSONCHook },
+			},
+		};
+
+		await format(TEST_JSON, {
+			parser: 'json',
+			plugins: [priorJSONCPlugin, callingPlugin, pluginJSON],
+		});
+
+		expect(priorJSONCHook).toHaveBeenCalledTimes(1);
+		expect(observedPlugins).toStrictEqual([replacementPlugin]);
+		expect(replacementHook).not.toHaveBeenCalled();
+	}
+);
+
+test.each(['parse', 'preprocess'] as const)(
+	'skips prior `jsonc` hooks for `%s` when the wrapper registers only `json`',
+	async (hookName) => {
+		const parser = getDirectParser(pluginJSON, 'json');
+		const jsoncParser = getDirectParser(pluginJSON, 'jsonc');
+
+		const callingHook = vi.fn((text: string, options: ParserOptions) =>
+			jsoncParser[hookName]!(text.replace('[', '[2,'), options)
+		);
+
+		const priorJSONCHook = vi.fn((text: string, options: ParserOptions) =>
+			jsoncParser[hookName]!(text.replace('[', '[3,'), options)
+		);
+
+		const callingPlugin: Plugin = {
+			parsers: {
+				json: { ...babelParsers.json, [hookName]: callingHook },
+			},
+		};
+
+		const priorJSONCPlugin: Plugin = {
+			parsers: {
+				jsonc: { ...babelParsers.jsonc, [hookName]: priorJSONCHook },
+			},
+		};
+
+		const expectedOutput = await format('{"foo":[2,1]}', {
+			parser: 'json',
+			plugins: [pluginJSON],
+		});
+
+		const output = await format(TEST_JSON, {
+			parser: 'json',
+			plugins: [
+				priorJSONCPlugin,
+				callingPlugin,
+				createJSONWrapperPlugin(parser),
+			],
+		});
+
+		expect(output).toBe(expectedOutput);
+		expect(callingHook).toHaveBeenCalledTimes(1);
+		expect(priorJSONCHook).not.toHaveBeenCalled();
+	}
+);
+
+test.each([
+	['parse', 'copied'],
+	['parse', 'inherited'],
+	['parse', 'lazy'],
+	['preprocess', 'copied'],
+	['preprocess', 'inherited'],
+	['preprocess', 'lazy'],
+] as const)(
+	'skips `%s` delegation if this plugin has only %s `jsonc` registrations',
+	async (hookName, registration) => {
+		const jsoncParser = getDirectParser(pluginJSON, 'jsonc');
+
+		const callingHook = vi.fn((text: string, options: ParserOptions) =>
+			jsoncParser[hookName]!(text.replace('[', '[2,'), options)
+		);
+
+		const priorJSONCHook = vi.fn((text: string, options: ParserOptions) =>
+			jsoncParser[hookName]!(text.replace('[', '[3,'), options)
+		);
+
+		const initializeLaterJSONCParser = vi.fn(async () => {
+			await Promise.resolve();
+			return babelParsers.jsonc;
+		});
+
+		const callingPlugin: Plugin = {
+			parsers: {
+				json: { ...babelParsers.json, [hookName]: callingHook },
+			},
+		};
+
+		const priorJSONCPlugin: Plugin = {
+			parsers: {
+				jsonc: { ...babelParsers.jsonc, [hookName]: priorJSONCHook },
+			},
+		};
+
+		const laterJSONCPlugin = {
+			parsers: { jsonc: initializeLaterJSONCParser },
+		} as unknown as Plugin;
+
+		const expectedOutput = await format('{"foo":[2,1]}', {
+			parser: 'json',
+			plugins: [pluginJSON],
+		});
+
+		const output = await format(TEST_JSON, {
+			parser: 'json',
+			plugins: [
+				priorJSONCPlugin,
+				callingPlugin,
+				createRegisteredPlugin(registration),
+				laterJSONCPlugin,
+			],
+		});
+
+		expect(output).toBe(expectedOutput);
+		expect(callingHook).toHaveBeenCalledTimes(1);
+		expect(priorJSONCHook).not.toHaveBeenCalled();
+		expect(initializeLaterJSONCParser).not.toHaveBeenCalled();
+	}
+);
+
+test.each([
+	['parse', 'a callable'],
+	['parse', 'an object'],
+	['preprocess', 'a callable'],
+	['preprocess', 'an object'],
+] as const)(
+	'doesn’t initialize a later lazy `jsonc` parser for `%s` with %s parser map',
+	async (hookName, parserMap) => {
+		const jsoncParser = getDirectParser(pluginJSON, 'jsonc');
+
+		const callingHook = vi.fn((text: string, options: ParserOptions) =>
+			jsoncParser[hookName]!(text.replace('[', '[2,'), options)
+		);
+
+		const priorJSONCHook = vi.fn((text: string, options: ParserOptions) =>
+			jsoncParser[hookName]!(text.replace('[', '[3,'), options)
+		);
+
+		const initializeLaterJSONCParser = vi.fn(async () => {
+			await Promise.resolve();
+			return babelParsers.jsonc;
+		});
+
+		const callingPlugin: Plugin = {
+			parsers: {
+				json: { ...babelParsers.json, [hookName]: callingHook },
+			},
+		};
+
+		const priorJSONCPlugin: Plugin = {
+			parsers: {
+				jsonc: { ...babelParsers.jsonc, [hookName]: priorJSONCHook },
+			},
+		};
+
+		const laterJSONCPlugin = {
+			parsers: { jsonc: initializeLaterJSONCParser },
+		} as unknown as Plugin;
+
+		const registeredPlugin = {
+			'a callable': {
+				parsers: Object.assign(
+					() => undefined,
+					pluginJSON.parsers as Record<string, Parser>
+				),
+				printers: pluginJSON.printers,
+			},
+			'an object': pluginJSON,
+		}[parserMap];
+
+		const expectedOutput = await format('{"foo":[3,2,1]}', {
+			parser: 'json',
+			plugins: [pluginJSON],
+		});
+
+		const output = await format(TEST_JSON, {
+			parser: 'json',
+			plugins: [
+				priorJSONCPlugin,
+				callingPlugin,
+				registeredPlugin,
+				laterJSONCPlugin,
+			],
+		});
+
+		expect(output).toBe(expectedOutput);
+		expect(callingHook).toHaveBeenCalledTimes(1);
+		expect(priorJSONCHook).toHaveBeenCalledTimes(1);
+		expect(initializeLaterJSONCParser).not.toHaveBeenCalled();
+	}
+);
+
+test.each(['parse', 'preprocess'] as const)(
+	'rejects earlier incompatible `jsonc` parsers for a prior `json` `%s` hook',
+	async (hookName) => {
+		const jsoncParser = getDirectParser(pluginJSON, 'jsonc');
+
+		const callingPlugin: Plugin = {
+			parsers: {
+				json: {
+					...babelParsers.json,
+					[hookName]: (text: string, options: ParserOptions) =>
+						jsoncParser[hookName]!(text, options),
+				},
+			},
+		};
+
+		const priorJSONCPlugin: Plugin = {
+			parsers: {
+				jsonc: { ...babelParsers.jsonc, astFormat: 'custom-jsonc' },
+			},
+		};
+
+		await expect(
+			format(TEST_JSON, {
+				parser: 'json',
+				plugins: [priorJSONCPlugin, callingPlugin, pluginJSON],
+			})
+		).rejects.toThrowErrorMatchingInlineSnapshot(
+			`[TypeError: [prettier-plugin-json-jsonc] Unsupported AST format for the \`jsonc\` parser. Expected \`estree\` or \`prettier-plugin-json-jsonc.estree\`, received \`custom-jsonc\`]`
+		);
+	}
+);
 
 test.each(['after this plugin', 'alone', 'before this plugin'] as const)(
 	'uses location fields of a copied wrapper placed %s only when it’s selected',
@@ -2037,47 +2795,57 @@ test('restores parser options after rejection without a prior continuation', asy
 	expect(options.plugins).toBe(originalPlugins);
 });
 
-test('skips unchanged copied hooks from an independent instance', async () => {
-	vi.resetModules();
+test.each(['copied', 'inherited'] as const)(
+	'skips unchanged %s hooks from an independent instance',
+	async (wrapperKind) => {
+		vi.resetModules();
 
-	const firstPlugin = await import('../index.ts');
+		const firstPlugin = await import('../index.ts');
 
-	vi.resetModules();
+		vi.resetModules();
 
-	const secondPlugin = await import('../index.ts');
-	const parser = getDirectParser(secondPlugin, 'json');
+		const secondPlugin = await import('../index.ts');
+		const firstParser = getDirectParser(firstPlugin, 'json');
+		const parser = getDirectParser(secondPlugin, 'json');
 
-	const priorParser: Parser = {
-		...babelParsers.json,
-		preprocess: (text) => text,
-	};
+		const priorParser: Parser = {
+			...babelParsers.json,
+			preprocess: (text) => text,
+		};
 
-	const wrapperPlugin = createJSONWrapperPlugin({
-		...getDirectParser(firstPlugin, 'json'),
-	});
+		const wrapperParser =
+			wrapperKind === 'copied'
+				? { ...firstParser }
+				: (Object.create(firstParser) as Parser);
 
-	const resolvePriorParser = createPriorParserResolver(
-		'json',
-		babelParsers.json.astFormat,
-		parser
-	);
+		const wrapperPlugin = createJSONWrapperPlugin(wrapperParser);
 
-	const options = {
-		parser: 'json',
-		plugins: [
-			{
-				parsers: {
-					json: priorParser,
+		const resolvePriorParser = createPriorParserResolver(
+			'json',
+			babelParsers.json.astFormat,
+			parser
+		);
+
+		const options = {
+			parser: 'json',
+			plugins: [
+				{
+					parsers: {
+						json: priorParser,
+					},
 				},
-			},
-			wrapperPlugin,
-			secondPlugin,
-		],
-	} as unknown as ParserOptions;
+				wrapperPlugin,
+				secondPlugin,
+			],
+		} as unknown as ParserOptions;
 
-	const parseResult = await resolvePriorParser(options, 'parse');
-	const preprocessResult = await resolvePriorParser(options, 'preprocess');
+		const parseResult = await resolvePriorParser(options, 'parse');
+		const preprocessResult = await resolvePriorParser(
+			options,
+			'preprocess'
+		);
 
-	expect(parseResult?.parser).toBe(priorParser);
-	expect(preprocessResult?.parser).toBe(priorParser);
-});
+		expect(parseResult?.parser).toBe(priorParser);
+		expect(preprocessResult?.parser).toBe(priorParser);
+	}
+);

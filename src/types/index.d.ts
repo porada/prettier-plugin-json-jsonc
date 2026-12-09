@@ -18,6 +18,7 @@ declare module 'prettier' {
 export type ParserDelegation = {
 	hook: ParserHookName;
 	parserName: ParserName;
+	plugins: ParserOptions['plugins'];
 	resolveNext: () => Promise<ResolvedPriorParser | undefined>;
 };
 
