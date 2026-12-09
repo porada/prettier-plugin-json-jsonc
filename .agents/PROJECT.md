@@ -2,9 +2,65 @@
 
 See [`AGENTS.md`](../AGENTS.md) for project instructions.
 
+## Supported Setup
+
+In Node and standalone, the formatting guarantees apply when Prettier selects this plugin’s `json`, `jsonc`, or `json-stringify` parser. This plugin must be last among the plugins that register the selected parser name. Plugins that do not register that name can appear later in the supported setup. [Listing this plugin last](../README.md#usage) always satisfies this ordering condition.
+
+This plugin delegates only `parse` and `preprocess` to earlier parsers registered under the selected name. An earlier parser can supply `locStart` and `locEnd` for locating nodes during delegation and after a successful parse. It may also define other hooks, including `hasPragma` and `hasIgnorePragma`. Each such parser declares either Prettier’s native `astFormat` or this plugin’s `astFormat` for that name. Its hooks leave `options.plugins`, `options.parser`, and `options.astFormat` unchanged. Earlier plugins do not copy, inherit from, wrap, re-register, or call parsers or printers obtained from this plugin’s exports. Prettier’s own plugins can participate in this setup, including its ESTree plugin, which supplies the same native manifest printer object this plugin exports.
+
+The guarantees cover the text Prettier formats. Ignored nodes, files skipped by pragma options, and text outside the range Prettier formats follow Prettier’s behavior. See [Collection Wrapping](#collection-wrapping) for the effect of formatting a range twice.
+
 ## Accepted Limitations
 
-None recorded.
+### Collection Wrapping
+
+- With the `json` and `jsonc` parsers, [`jsonCollectionWrap: 'collapse'`](../README.md#how-do-expand-and-collapse-affect-json-wrapping) preserves the line breaks Prettier requires for comments. A block comment on its own line before or after an entry can keep the collection and any enclosing collections on several lines. Collections with comments but no entries keep Prettier’s layout in all three modes. Prettier puts multiple block comments in these collections on separate lines. Prettier 3.8 wraps an array or object containing only one short block comment, while [Prettier 3.9](https://prettier.io/blog/2026/06/27/3.9.0.html#dont-force-empty-array-and-object-with-short-comments-to-break-18617-by-fisker) and later can keep it on one line when it fits.
+- With `jsonCollectionWrap: 'collapse'`, a second whole-file pass with the same options can put a wrapped collection on one line or join an entry to a block comment’s line. Prettier can move block comments on the first pass so their new positions no longer require a line break. For example, with only this plugin, `parser: 'jsonc'`, and `printWidth: 80`, the following object changes on both passes.
+
+    ```text
+    {"a":1
+    /* x */,
+    /* y */
+    "b":2}
+    ```
+
+    The first pass puts the two comments together on their own line.
+
+    ```text
+    {
+      "a": 1,
+      /* x */ /* y */
+      "b": 2,
+    }
+    ```
+
+    The second pass prints `{ "a": 1, /* x */ /* y */ "b": 2 }`. Plain Prettier produces the same two outputs with `objectWrap: 'collapse'` and keeps the object wrapped with the default `objectWrap: 'preserve'`. For the array `[1,\n/* x */\n\n2]` (where `\n` denotes a line break), plain Prettier moves `/* x */` before the comma on the second pass and preserves the blank line. The plugin’s `collapse` mode prints `[1 /* x */, 2]`.
+
+- After the first pass changes the text, the same `rangeStart` and `rangeEnd` can select a different collection on the second pass. Applying the same wrapping options to that collection can change the output again.
+
+    With `jsonCollectionWrap: 'collapse'`, a previously wrapped collection can fit on one line on the second pass. For `{"key":{"aaa":1,"bbb":2,"ccc":3}}` at `printWidth: 36`, offsets 10 and 33 select the whole object on the first pass and only the nested object on the second. Prettier then measures the nested object from the line’s indentation, excluding `"key":` from its width. Plain Prettier and `inherit` keep that object wrapped with the default `objectWrap: 'preserve'`. A numeric array can show the same difference when plain Prettier and `inherit` preserve a blank line between its items. On other inputs, plain Prettier itself can make the same two-pass change to a string array or a numeric array without blank lines.
+
+    With only this plugin, `parser: 'json'`, `jsonCollectionWrap: 'expand'`, `rangeStart: 1`, and `rangeEnd: 9`, the first pass expands only the inner array in the example below. The same range then reaches the outer closing bracket, so the second pass expands the outer array too. The quoted strings show line breaks as `\n`.
+
+    ```text
+    Input        "[[  1   ]]"
+    First pass   "[[\n  1\n]]"
+    Second pass  "[\n  [\n    1\n  ]\n]"
+    ```
+
+    Plain Prettier, `inherit`, and `collapse` print `[[1]]` on both passes. With `expand`, setting `rangeEnd: 8` on the second pass reselects the inner array and reproduces the first output.
+
+### Option Definitions
+
+This plugin defines `jsonCollectionWrap` and exports Prettier’s definitions of `bracketSpacing`, `objectWrap`, and `trailingComma` for standalone JSON formatting. For each option, the last plugin to define it determines its default and accepted values across languages. A later plugin can replace a definition without registering a JSON parser. Adding this plugin can change JavaScript formatting or cause Prettier to reject a value an earlier plugin would accept.
+
+### Parser Hooks
+
+When Prettier selects this plugin’s parser, `requirePragma` uses the native `hasPragma` result and `checkIgnorePragma` uses the native `hasIgnorePragma` result. Either option can therefore allow formatting that an earlier parser would skip or skip formatting it would allow. Prettier adds a marker with `insertPragma` only if `requirePragma` is disabled, the printer provides an insertion hook, and the native parser’s `hasPragma` returns `false`. For `jsonc`, Prettier can insert `@format` even when an earlier parser would recognize a custom marker. It reformats a leading `/** @custom */` docblock to include `@format` and adds a separate `/** @format */` above a leading `// @custom` line comment. For `json`, the native `hasPragma` always returns `true` and `hasIgnorePragma` always returns `false`, so both checks allow formatting and Prettier skips insertion. The native `json-stringify` printer has no insertion hook.
+
+### Printers
+
+For all three parsers, Prettier selects this plugin’s printer by its [private AST format](#parser-composition), even with `jsonCollectionWrap: 'inherit'`. This bypasses another plugin’s custom `estree` or `estree-json` printer in either plugin order. Prettier takes `defaultOptions` from the plugin that supplies the selected printer, so the other printer provider’s defaults also stop applying.
 
 ## Parser Composition
 
