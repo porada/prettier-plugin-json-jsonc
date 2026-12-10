@@ -4,6 +4,8 @@ See [`AGENTS.md`](../AGENTS.md) for project instructions.
 
 ## Supported Setup
 
+Only JavaScript runtimes that provide `Object.hasOwn` are supported.
+
 In Node and standalone, the formatting guarantees apply when Prettier selects this plugin’s `json`, `jsonc`, or `json-stringify` parser. This plugin must be last among the plugins that register the selected parser name. Plugins that do not register that name can appear later in the supported setup. [Listing this plugin last](../README.md#usage) always satisfies this ordering condition.
 
 This plugin delegates only `parse` and `preprocess` to earlier parsers registered under the selected name. An earlier parser can supply `locStart` and `locEnd` for locating nodes during delegation and after a successful parse. It may also define other hooks, including `hasPragma` and `hasIgnorePragma`. Each such parser declares either Prettier’s native `astFormat` or this plugin’s `astFormat` for that name. Its hooks leave `options.plugins`, `options.parser`, and `options.astFormat` unchanged. Earlier plugins do not copy, inherit from, wrap, re-register, or call parsers or printers obtained from this plugin’s exports. Prettier’s own plugins can participate in this setup, including its ESTree plugin, which supplies the same native manifest printer object this plugin exports.
@@ -14,7 +16,7 @@ The guarantees cover the text Prettier formats. Ignored nodes, files skipped by 
 
 ### Collection Wrapping
 
-- With the `json` and `jsonc` parsers, [`jsonCollectionWrap: 'collapse'`](../README.md#how-do-expand-and-collapse-affect-json-wrapping) preserves the line breaks Prettier requires for comments. A block comment on its own line before or after an entry can keep the collection and any enclosing collections on several lines. Collections with comments but no entries keep Prettier’s layout in all three modes. Prettier puts multiple block comments in these collections on separate lines. Prettier 3.8 wraps an array or object containing only one short block comment, while [Prettier 3.9](https://prettier.io/blog/2026/06/27/3.9.0.html#dont-force-empty-array-and-object-with-short-comments-to-break-18617-by-fisker) and later can keep it on one line when it fits.
+- With the `json` and `jsonc` parsers, [`jsonCollectionWrap: 'collapse'`](../README.md#how-do-expand-and-collapse-affect-json-wrapping) preserves the line breaks Prettier requires for comments. A block comment on its own line before or after an entry can keep the collection and any enclosing collections on several lines. In all three modes, Prettier uses its own wrapping rules for collections with comments but no entries. When `expand` or `collapse` changes the parent’s layout, indentation and any trailing comma can change how much room the child has on the line and whether it wraps. Prettier puts multiple block comments in these collections on separate lines. Prettier 3.8 wraps an array or object containing only one short block comment, while [Prettier 3.9](https://prettier.io/blog/2026/06/27/3.9.0.html#dont-force-empty-array-and-object-with-short-comments-to-break-18617-by-fisker) and later can keep it on one line when it fits.
 - With `jsonCollectionWrap: 'collapse'`, a second whole-file pass with the same options can put a wrapped collection on one line or join an entry to a block comment’s line. Prettier can move block comments on the first pass so their new positions no longer require a line break. For example, with only this plugin, `parser: 'jsonc'`, and `printWidth: 80`, the following object changes on both passes.
 
     ```text
@@ -49,6 +51,10 @@ The guarantees cover the text Prettier formats. Ignored nodes, files skipped by 
     ```
 
     Plain Prettier, `inherit`, and `collapse` print `[[1]]` on both passes. With `expand`, setting `rangeEnd: 8` on the second pass reselects the inner array and reproduces the first output.
+
+### Nesting Depth
+
+Deeply nested arrays and objects can exhaust the JavaScript call stack with `json` or `jsonc` in Node and standalone. In every `jsonCollectionWrap` mode, this plugin’s wrapper around Prettier’s native printer adds a call at each nesting level. Formatting can therefore throw `RangeError: Maximum call stack size exceeded` at a shallower depth than plain Prettier, which can throw the same error. With `expand`, the plugin also traverses each array’s printed contents recursively, which can lower the limit further for nested arrays. The depth depends on the runtime, its stack size, and how much the process has warmed up. The `json-stringify` parser keeps [Prettier’s native printer behavior](#printers).
 
 ### Option Definitions
 

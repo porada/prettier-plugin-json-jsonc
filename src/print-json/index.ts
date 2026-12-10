@@ -7,7 +7,7 @@ type JSONContainerType = 'array' | 'object';
 
 /**
  * Identifies arrays and objects with at least one item or property. Others,
- * including those that contain only comments, keep Prettier’s layout.
+ * including those that contain only comments, follow Prettier’s wrapping rules.
  */
 function getNonEmptyJSONContainerType(
 	node: unknown

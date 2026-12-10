@@ -113,7 +113,7 @@ interface PluginOptions {
 
 ### How do `expand` and `collapse` affect JSON wrapping?
 
-With `expand`, each array item and object property starts on a separate line. In every mode, `[]` and `{}` stay compact, and collections containing only comments keep Prettier’s layout.
+With `expand`, each array item and object property starts on a separate line. In every mode, `[]` and `{}` stay compact, and collections containing only comments follow Prettier’s wrapping rules.
 
 ```json
 {
