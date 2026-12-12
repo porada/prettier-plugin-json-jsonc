@@ -2,13 +2,13 @@
 
 See [`AGENTS.md`](../AGENTS.md) for project instructions.
 
-## Supported Setup
+## Supported Scope
 
-Only JavaScript runtimes that provide `Object.hasOwn` are supported.
+In standalone, only JavaScript runtimes that provide `Object.hasOwn` are supported.
 
-In Node and standalone, the formatting guarantees apply when Prettier selects this plugin’s `json`, `jsonc`, or `json-stringify` parser. This plugin must be last among the plugins that register the selected parser name. Plugins that do not register that name can appear later in the supported setup. [Listing this plugin last](../README.md#usage) always satisfies this ordering condition.
+In Node and standalone, the formatting guarantees apply when Prettier selects this plugin’s `json`, `jsonc`, or `json-stringify` parser. This plugin must be last among the plugins that register the selected parser name. Plugins that do not register that name can appear later in the plugin list. [Listing this plugin last](../README.md#usage) always satisfies this ordering condition.
 
-This plugin delegates only `parse` and `preprocess` to earlier parsers registered under the selected name. An earlier parser can supply `locStart` and `locEnd` for locating nodes during delegation and after a successful parse. It may also define other hooks, including `hasPragma` and `hasIgnorePragma`. Each such parser declares either Prettier’s native `astFormat` or this plugin’s `astFormat` for that name. Its hooks leave `options.plugins`, `options.parser`, and `options.astFormat` unchanged. Earlier plugins do not copy, inherit from, wrap, re-register, or call parsers or printers obtained from this plugin’s exports. Prettier’s own plugins can participate in this setup, including its ESTree plugin, which supplies the same native manifest printer object this plugin exports.
+This plugin delegates only `parse` and `preprocess` to earlier parsers registered under the selected name. An earlier parser can supply `locStart` and `locEnd` for locating nodes during delegation and after a successful parse. It may also define other hooks, including `hasPragma` and `hasIgnorePragma`. Each such parser declares either Prettier’s native `astFormat` or this plugin’s `astFormat` for that name. Its hooks leave `options.plugins`, `options.parser`, and `options.astFormat` unchanged. Earlier plugins do not copy, inherit from, wrap, re-register, or call parsers or printers obtained from this plugin’s exports. The plugin list can include the same instance of this plugin more than once or a second installed copy of the same version, provided the ordering and other setup conditions hold. Prettier’s own plugins can participate in this setup, including its ESTree plugin, which supplies the same native manifest printer object this plugin exports.
 
 The guarantees cover the text Prettier formats. Ignored nodes, files skipped by pragma options, and text outside the range Prettier formats follow Prettier’s behavior. See [Collection Wrapping](#collection-wrapping) for the effect of formatting a range twice.
 
@@ -17,7 +17,7 @@ The guarantees cover the text Prettier formats. Ignored nodes, files skipped by 
 ### Collection Wrapping
 
 - With the `json` and `jsonc` parsers, [`jsonCollectionWrap: 'collapse'`](../README.md#how-do-expand-and-collapse-affect-json-wrapping) preserves the line breaks Prettier requires for comments. A block comment on its own line before or after an entry can keep the collection and any enclosing collections on several lines. In all three modes, Prettier uses its own wrapping rules for collections with comments but no entries. When `expand` or `collapse` changes the parent’s layout, indentation and any trailing comma can change how much room the child has on the line and whether it wraps. Prettier puts multiple block comments in these collections on separate lines. Prettier 3.8 wraps an array or object containing only one short block comment, while [Prettier 3.9](https://prettier.io/blog/2026/06/27/3.9.0.html#dont-force-empty-array-and-object-with-short-comments-to-break-18617-by-fisker) and later can keep it on one line when it fits.
-- With `jsonCollectionWrap: 'collapse'`, a second whole-file pass with the same options can put a wrapped collection on one line or join an entry to a block comment’s line. Prettier can move block comments on the first pass so their new positions no longer require a line break. For example, with only this plugin, `parser: 'jsonc'`, and `printWidth: 80`, the following object changes on both passes.
+- With `jsonCollectionWrap: 'collapse'`, a change in wrapping on a second whole-file pass with the same options is accepted only if it results from Prettier moving a block comment on the first pass. The comment’s new position can remove the need for a line break, letting the second pass put a wrapped collection on one line or join an entry to the comment’s line. For example, with only this plugin, `parser: 'jsonc'`, and `printWidth: 80`, the following object changes on both passes.
 
     ```text
     {"a":1

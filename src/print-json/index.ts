@@ -6,8 +6,8 @@ import { printers as estreePrinters } from 'prettier/plugins/estree';
 type JSONContainerType = 'array' | 'object';
 
 /**
- * Identifies arrays and objects with at least one item or property. Others,
- * including those that contain only comments, follow Prettier’s wrapping rules.
+ * Identifies arrays with items and objects with properties. Empty collections
+ * and those containing only comments follow Prettier’s wrapping rules.
  */
 function getNonEmptyJSONContainerType(
 	node: unknown
