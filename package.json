@@ -1,6 +1,6 @@
 {
 	"name": "prettier-plugin-json-jsonc",
-	"version": "2.0.1",
+	"version": "2.0.2",
 	"description": "Additional JSON and JSONC formatting options for Prettier",
 	"license": "MIT",
 	"author": {
