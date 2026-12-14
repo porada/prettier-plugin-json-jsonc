@@ -78,12 +78,12 @@ const TEST_JSONC = `{
 }`;
 
 const TESTS = [
-	['JSON', 'json', TEST_JSONC, 'json'],
-	['JSON.stringify', 'json-stringify', TEST_JSON, 'json'],
-	['JSONC', 'jsonc', TEST_JSONC, 'jsonc'],
+	['JSON', 'json', TEST_JSONC],
+	['JSON.stringify', 'json-stringify', TEST_JSON],
+	['JSONC', 'jsonc', TEST_JSONC],
 ] as const;
 
-describe.each(TESTS)('%s', (_, parser, input, markdownLanguage) => {
+describe.each(TESTS)('%s', (_, parser, input) => {
 	test('expands non-empty arrays and objects', async () => {
 		const options = {
 			jsonCollectionWrap: 'expand' as const,
@@ -94,22 +94,6 @@ describe.each(TESTS)('%s', (_, parser, input, markdownLanguage) => {
 		};
 
 		const output = await format(input, options);
-
-		expect(output).toMatchSnapshot();
-		await expect(format(output, options)).resolves.toBe(output);
-	});
-
-	test('expands input embedded in Markdown', async () => {
-		const options = {
-			jsonCollectionWrap: 'expand' as const,
-			parser: 'markdown',
-			plugins: [pluginJSON],
-		};
-
-		const output = await format(
-			`\`\`\`${markdownLanguage}\n${input}\n\`\`\`\n`,
-			options
-		);
 
 		expect(output).toMatchSnapshot();
 		await expect(format(output, options)).resolves.toBe(output);
@@ -161,18 +145,6 @@ describe.each(TESTS)('%s', (_, parser, input, markdownLanguage) => {
 		expect(formatted).not.toBe(input);
 		expect(formatted[formattedCursorOffset]).toBe('|');
 		expect(formattedCursorOffset).toBe(formatted.indexOf('|'));
-	});
-
-	test('respects `embeddedLanguageFormatting`', async () => {
-		const embeddedInput = `\`\`\`${markdownLanguage}\n${input}\n\`\`\`\n`;
-
-		const output = await format(embeddedInput, {
-			embeddedLanguageFormatting: 'off',
-			parser: 'markdown',
-			plugins: [pluginJSON],
-		});
-
-		expect(output).toBe(embeddedInput);
 	});
 
 	test('respects `endOfLine`', async () => {
@@ -381,6 +353,54 @@ ${selectedInput},
 	});
 
 	if (parser !== 'json-stringify') {
+		test('expands arrays the same way in Node and standalone with only this plugin', async () => {
+			const options = {
+				jsonCollectionWrap: 'expand' as const,
+				parser,
+				plugins: [pluginJSON],
+			};
+
+			const expectedOutput = await format('[1,2]', options);
+			const output = await standaloneFormat('[1,2]', options);
+
+			expect(output).toBe(expectedOutput);
+		});
+
+		test('keeps the cursor on the same character when expanding an array', async () => {
+			const input = '["foo|bar"]';
+			const options = {
+				cursorOffset: input.indexOf('|'),
+				jsonCollectionWrap: 'expand' as const,
+				parser,
+				plugins: [pluginJSON],
+				trailingComma: 'none' as const,
+			};
+
+			const { cursorOffset, formatted } = await formatWithCursor(
+				input,
+				options
+			);
+
+			expect(formatted).toBe('[\n  "foo|bar"\n]\n');
+			expect(cursorOffset).toBe(formatted.indexOf('|'));
+		});
+
+		test('expands only the array in the selected range', async () => {
+			const input = '{"foo":[1,2],"bar":[3,4]}';
+			const options = {
+				jsonCollectionWrap: 'expand' as const,
+				parser,
+				plugins: [pluginJSON],
+				rangeEnd: input.indexOf(']') + 1,
+				rangeStart: input.indexOf('['),
+				trailingComma: 'none' as const,
+			};
+
+			const output = await format(input, options);
+
+			expect(output).toBe('{"foo":[\n  1,\n  2\n],"bar":[3,4]}');
+		});
+
 		test('collapses collections with blank lines between entries', async () => {
 			const input = `{
 				"foo": [1,
@@ -473,53 +493,26 @@ ${selectedInput},
 		);
 
 		test.each([
-			['an array', '[/* Comment */]'],
-			['an object', '{/* Comment */}'],
-		])(
-			'keeps native layout for %s with only a comment',
-			async (_, input) => {
+			['an array', 'collapse', '[/* Comment */]'],
+			['an array', 'expand', '[/* Comment */]'],
+			['an array', 'inherit', '[/* Comment */]'],
+			['an object', 'collapse', '{/* Comment */}'],
+			['an object', 'expand', '{/* Comment */}'],
+			['an object', 'inherit', '{/* Comment */}'],
+		] as const)(
+			'keeps Prettier’s layout for %s containing only a comment (`%s` mode)',
+			async (_, jsonCollectionWrap, input) => {
 				const options = {
-					collapse: {
-						jsonCollectionWrap: 'collapse' as const,
-						parser,
-						plugins: [pluginJSON],
-					},
-					expand: {
-						jsonCollectionWrap: 'expand' as const,
-						parser,
-						plugins: [pluginJSON],
-					},
-					inherit: {
-						jsonCollectionWrap: 'inherit' as const,
-						parser,
-						plugins: [pluginJSON],
-					},
+					jsonCollectionWrap,
+					parser,
+					plugins: [pluginJSON],
 				};
 
 				const expectedOutput = await format(input, { parser });
+				const output = await format(input, options);
 
-				expect(expectedOutput).toBe(`${input}\n`);
-
-				const outputs = {
-					collapse: await format(input, options.collapse),
-					expand: await format(input, options.expand),
-					inherit: await format(input, options.inherit),
-				};
-
-				expect(outputs).toStrictEqual({
-					collapse: expectedOutput,
-					expand: expectedOutput,
-					inherit: expectedOutput,
-				});
-				await expect(
-					format(outputs.collapse, options.collapse)
-				).resolves.toBe(outputs.collapse);
-				await expect(
-					format(outputs.expand, options.expand)
-				).resolves.toBe(outputs.expand);
-				await expect(
-					format(outputs.inherit, options.inherit)
-				).resolves.toBe(outputs.inherit);
+				expect(output).toBe(expectedOutput);
+				await expect(format(output, options)).resolves.toBe(output);
 			}
 		);
 	}
@@ -561,6 +554,7 @@ ${selectedInput},
 			const output = await format(input, options);
 
 			expect(output).toMatchSnapshot();
+			await expect(format(output, options)).resolves.toBe(output);
 		});
 	}
 
@@ -642,6 +636,37 @@ ${selectedInput},
 			await expect(format(output, options)).resolves.toBe(output);
 		});
 	}
+});
+
+describe.each([
+	['JSON', 'json', TEST_JSON],
+	['JSON with comments', 'json', TEST_JSONC],
+	['JSONC', 'jsonc', TEST_JSONC],
+] as const)('Markdown with %s', (_, language, input) => {
+	const embeddedInput = `\`\`\`${language}\n${input}\n\`\`\`\n`;
+
+	test('expands non-empty arrays and objects in fenced code', async () => {
+		const options = {
+			jsonCollectionWrap: 'expand' as const,
+			parser: 'markdown',
+			plugins: [pluginJSON],
+		};
+
+		const output = await format(embeddedInput, options);
+
+		expect(output).toMatchSnapshot();
+		await expect(format(output, options)).resolves.toBe(output);
+	});
+
+	test('respects `embeddedLanguageFormatting`', async () => {
+		const output = await format(embeddedInput, {
+			embeddedLanguageFormatting: 'off',
+			parser: 'markdown',
+			plugins: [pluginJSON],
+		});
+
+		expect(output).toBe(embeddedInput);
+	});
 });
 
 test('keeps another plugin’s `estree-json` printer for unrelated parsers', async () => {

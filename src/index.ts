@@ -139,7 +139,7 @@ export const options = {
 				value: 'collapse',
 			},
 			{
-				description: 'Put each item or property on its own line.',
+				description: 'Put each item or property on a separate line.',
 				value: 'expand',
 			},
 			{

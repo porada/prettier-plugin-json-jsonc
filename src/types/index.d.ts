@@ -4,8 +4,8 @@ export interface PluginOptions {
 	/**
 	 * Choose how arrays with items and objects with properties wrap. `collapse`
 	 * uses one line when they fit and their contents don’t require line breaks.
-	 * `expand` puts each item or property on its own line. `inherit` follows the
-	 * current parser’s wrapping rules.
+	 * `expand` puts each item or property on a separate line. `inherit` follows
+	 * the current parser’s wrapping rules.
 	 *
 	 * @default 'inherit'
 	 */

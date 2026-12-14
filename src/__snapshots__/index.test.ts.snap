@@ -1,42 +1,5 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`JSON > expands input embedded in Markdown 1`] = `
-"\`\`\`json
-{
-  // Comment 1
-  "foo": [
-    1,
-    2
-  ],
-  "bar": /* Comment 2 */ [
-    3
-  ],
-  // Comment 3
-  "baz": {
-    "qux": [
-      4
-    ]
-  },
-  "quux": [], // Comment 4
-  "corge": {},
-  "grault": [
-    {
-      "garply": 5,
-      "waldo": 6
-    },
-    {
-      "fred": 7,
-      "plugh": 8
-    }
-  ],
-  "xyzzy": {
-    "thud": 9
-  }
-}
-\`\`\`
-"
-`;
-
 exports[`JSON > expands non-empty arrays and objects 1`] = `
 "{
   // Comment 1
@@ -221,41 +184,6 @@ exports[`JSON > supports \`jsonCollectionWrap\` 1`] = `
 }
 ",
 }
-`;
-
-exports[`JSON.stringify > expands input embedded in Markdown 1`] = `
-"\`\`\`json
-{
-  "foo": [
-    1,
-    2
-  ],
-  "bar": [
-    3
-  ],
-  "baz": {
-    "qux": [
-      4
-    ]
-  },
-  "quux": [],
-  "corge": {},
-  "grault": [
-    {
-      "garply": 5,
-      "waldo": 6
-    },
-    {
-      "fred": 7,
-      "plugh": 8
-    }
-  ],
-  "xyzzy": {
-    "thud": 9
-  }
-}
-\`\`\`
-"
 `;
 
 exports[`JSON.stringify > expands non-empty arrays and objects 1`] = `
@@ -462,43 +390,6 @@ exports[`JSON.stringify > supports \`jsonCollectionWrap\` 1`] = `
 }
 `;
 
-exports[`JSONC > expands input embedded in Markdown 1`] = `
-"\`\`\`jsonc
-{
-  // Comment 1
-  "foo": [
-    1,
-    2,
-  ],
-  "bar": /* Comment 2 */ [
-    3,
-  ],
-  // Comment 3
-  "baz": {
-    "qux": [
-      4,
-    ],
-  },
-  "quux": [], // Comment 4
-  "corge": {},
-  "grault": [
-    {
-      "garply": 5,
-      "waldo": 6,
-    },
-    {
-      "fred": 7,
-      "plugh": 8,
-    },
-  ],
-  "xyzzy": {
-    "thud": 9,
-  },
-}
-\`\`\`
-"
-`;
-
 exports[`JSONC > expands non-empty arrays and objects 1`] = `
 "{
   // Comment 1
@@ -687,4 +578,113 @@ exports[`JSONC > supports \`jsonCollectionWrap\` 1`] = `
 }
 ",
 }
+`;
+
+exports[`Markdown with JSON > expands non-empty arrays and objects in fenced code 1`] = `
+"\`\`\`json
+{
+  "foo": [
+    1,
+    2
+  ],
+  "bar": [
+    3
+  ],
+  "baz": {
+    "qux": [
+      4
+    ]
+  },
+  "quux": [],
+  "corge": {},
+  "grault": [
+    {
+      "garply": 5,
+      "waldo": 6
+    },
+    {
+      "fred": 7,
+      "plugh": 8
+    }
+  ],
+  "xyzzy": {
+    "thud": 9
+  }
+}
+\`\`\`
+"
+`;
+
+exports[`Markdown with JSON with comments > expands non-empty arrays and objects in fenced code 1`] = `
+"\`\`\`json
+{
+  // Comment 1
+  "foo": [
+    1,
+    2
+  ],
+  "bar": /* Comment 2 */ [
+    3
+  ],
+  // Comment 3
+  "baz": {
+    "qux": [
+      4
+    ]
+  },
+  "quux": [], // Comment 4
+  "corge": {},
+  "grault": [
+    {
+      "garply": 5,
+      "waldo": 6
+    },
+    {
+      "fred": 7,
+      "plugh": 8
+    }
+  ],
+  "xyzzy": {
+    "thud": 9
+  }
+}
+\`\`\`
+"
+`;
+
+exports[`Markdown with JSONC > expands non-empty arrays and objects in fenced code 1`] = `
+"\`\`\`jsonc
+{
+  // Comment 1
+  "foo": [
+    1,
+    2,
+  ],
+  "bar": /* Comment 2 */ [
+    3,
+  ],
+  // Comment 3
+  "baz": {
+    "qux": [
+      4,
+    ],
+  },
+  "quux": [], // Comment 4
+  "corge": {},
+  "grault": [
+    {
+      "garply": 5,
+      "waldo": 6,
+    },
+    {
+      "fred": 7,
+      "plugh": 8,
+    },
+  ],
+  "xyzzy": {
+    "thud": 9,
+  },
+}
+\`\`\`
+"
 `;

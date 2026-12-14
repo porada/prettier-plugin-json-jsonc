@@ -56,52 +56,28 @@ test('expands non-empty arrays and objects', async () => {
 	`);
 });
 
-test('keeps native layout for arrays with only a comment', async () => {
-	const output = await format('{"foo":[/* Comment */]}', {
-		jsonCollectionWrap: 'expand',
-		parser: 'jsonc',
-		plugins: [plugin],
-	});
+test.each([
+	['an array', '{"foo":[/* Comment */]}'],
+	['a nested object', '{"foo":[{/* Comment */}]}'],
+	['an object', '{"foo":{/* Comment */}}'],
+])(
+	'keeps Prettier’s layout for %s containing only a comment',
+	async (_, input) => {
+		// Use a width that forces both printers to wrap the outer collections.
+		// Prettier 3.8 also wraps the inner collection, but 3.9 and later can
+		// keep it on one line.
+		const options = { parser: 'jsonc', printWidth: 25 };
 
-	expect(output).toMatchInlineSnapshot(`
-		"{
-		  "foo": [/* Comment */],
-		}
-		"
-	`);
-});
+		const expectedOutput = await format(input, options);
+		const output = await format(input, {
+			...options,
+			jsonCollectionWrap: 'expand',
+			plugins: [plugin],
+		});
 
-test('keeps native layout for nested objects with only a comment', async () => {
-	const output = await format('{"foo":[{/* Comment */}]}', {
-		jsonCollectionWrap: 'expand',
-		parser: 'jsonc',
-		plugins: [plugin],
-	});
-
-	expect(output).toMatchInlineSnapshot(`
-		"{
-		  "foo": [
-		    {/* Comment */},
-		  ],
-		}
-		"
-	`);
-});
-
-test('keeps native layout for objects with only a comment', async () => {
-	const output = await format('{"foo":{/* Comment */}}', {
-		jsonCollectionWrap: 'expand',
-		parser: 'jsonc',
-		plugins: [plugin],
-	});
-
-	expect(output).toMatchInlineSnapshot(`
-		"{
-		  "foo": {/* Comment */},
-		}
-		"
-	`);
-});
+		expect(output).toBe(expectedOutput);
+	}
+);
 
 test('keeps truly empty arrays and objects compact', async () => {
 	const output = await format('{"foo":[],"bar":{}}', {
