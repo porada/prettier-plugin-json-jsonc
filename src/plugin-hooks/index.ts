@@ -17,11 +17,13 @@ const PARSER_ORIGIN = Symbol.for('prettier-plugin-json-jsonc.parser-origin');
 type ParserContext = {
 	delegation?: ParserDelegation;
 	runningHooks: ReadonlySet<ParserHook>;
-	snapshot: Pick<ParserOptions, 'locEnd' | 'locStart' | 'plugins'>;
+	snapshot: ParserOptionsSnapshot;
 	syncOptions: () => void;
 };
 
 type ParserHook = Parser[ParserHookName];
+
+type ParserOptionsSnapshot = NonNullable<ResolvedPriorParser['entryOptions']>;
 
 type ParserOptionsWithContext = ParserOptions & {
 	[PARSER_DELEGATION]?: ParserContext;
@@ -30,7 +32,7 @@ type ParserOptionsWithContext = ParserOptions & {
 type ParserOrigin = Pick<Parser, 'parse' | 'preprocess'>;
 
 type ResolverState = {
-	entryOptions: NonNullable<ResolvedPriorParser['entryOptions']>;
+	entryOptions: ParserOptionsSnapshot;
 	hasSelectedParser: boolean;
 	lifecycleState: ResolvedPriorParser['lifecycleState'];
 	name: string;
@@ -148,43 +150,22 @@ export function createPriorParserResolver(
 			// list to each prior hook after removing skipped plugins.
 			state.lifecycleState.plugins = options.plugins;
 		} else if (!context) {
-			const { entryOptions, lifecycleState } = state;
-
-			if (options.locEnd !== entryOptions.locEnd) {
-				lifecycleState.locEnd = options.locEnd;
-			}
-
-			if (options.locStart !== entryOptions.locStart) {
-				lifecycleState.locStart = options.locStart;
-			}
-
-			if (options.plugins !== entryOptions.plugins) {
-				lifecycleState.plugins = options.plugins;
-			}
-
-			entryOptions.locEnd = options.locEnd;
-			entryOptions.locStart = options.locStart;
-			entryOptions.plugins = options.plugins;
+			updateSnapshot(options, state.entryOptions, state.lifecycleState);
 		}
 
-		const cachedParser = state.priorParserByHook.get(hook);
+		let parser = state.priorParserByHook.get(hook);
 
-		if (cachedParser) {
-			const resolvedParser = await cachedParser;
-			return resolvedParser;
+		if (!parser) {
+			parser = findPriorParser(
+				state,
+				hook,
+				currentParser,
+				expectedAstFormat
+			);
+			state.priorParserByHook.set(hook, parser);
 		}
 
-		const parser = findPriorParser(
-			state,
-			hook,
-			currentParser,
-			expectedAstFormat
-		);
-
-		state.priorParserByHook.set(hook, parser);
-
-		const resolvedParser = await parser;
-		return resolvedParser;
+		return parser;
 	};
 }
 
@@ -218,6 +199,8 @@ async function findPriorParser(
 			continue;
 		}
 
+		// A wrapper can remove itself before delegating, leaving an earlier
+		// plugin’s lazy parser as the last match.
 		const parser = await resolveParser(state, index, parserOrInitializer);
 		const isSelectedParser = isEntry;
 		isEntry = false;
@@ -282,8 +265,7 @@ async function findPriorParser(
 						new Set([...omittedPluginIndexes, index]),
 						false
 					);
-					const resolvedNextParser = await nextParser;
-					return resolvedNextParser;
+					return nextParser;
 				},
 			},
 			entryOptions: state.entryOptions,
@@ -326,32 +308,26 @@ async function resolveParser(
 	index: number,
 	parserOrInitializer: PluginWithParsers['parsers'][string]
 ): Promise<Parser> {
-	const cachedParser = state.parserByPluginIndex.get(index);
+	let parser = state.parserByPluginIndex.get(index);
 
-	if (cachedParser) {
-		const resolvedParser = await cachedParser;
-		return resolvedParser;
+	if (!parser) {
+		parser = initializeParser(parserOrInitializer);
+		state.parserByPluginIndex.set(index, parser);
 	}
 
-	const parser = initializeParser(parserOrInitializer);
-	state.parserByPluginIndex.set(index, parser);
-
-	const resolvedParser = await parser;
-	return resolvedParser;
+	return parser;
 }
 
 /**
- * Returns a direct parser or initializes a lazy parser.
+ * Lets the resolver cache failures across hooks even when a lazy initializer
+ * throws synchronously.
  */
 async function initializeParser(
 	parserOrInitializer: PluginWithParsers['parsers'][string]
 ): Promise<Parser> {
-	if (typeof parserOrInitializer === 'function') {
-		const parser = await parserOrInitializer();
-		return parser;
-	}
-
-	return parserOrInitializer;
+	return typeof parserOrInitializer === 'function'
+		? parserOrInitializer()
+		: parserOrInitializer;
 }
 
 /**
@@ -363,18 +339,14 @@ function assertCompatibleParser(
 	expectedAstFormat: string,
 	currentParser: Parser
 ): void {
-	const compatibleAstFormats = new Set([
-		expectedAstFormat,
-		currentParser.astFormat,
-	]);
+	const { astFormat } = parser;
 
-	if (!compatibleAstFormats.has(parser.astFormat)) {
-		const expectedAstFormats = [...compatibleAstFormats]
-			.map((astFormat) => `\`${astFormat}\``)
-			.join(' or ');
-
+	if (
+		astFormat !== expectedAstFormat &&
+		astFormat !== currentParser.astFormat
+	) {
 		throw new TypeError(
-			`[prettier-plugin-json-jsonc] Unsupported AST format for the \`${name}\` parser. Expected ${expectedAstFormats}, received \`${parser.astFormat}\``
+			`[prettier-plugin-json-jsonc] Unsupported AST format for the \`${name}\` parser. Expected \`${expectedAstFormat}\` or \`${currentParser.astFormat}\`, received \`${astFormat}\``
 		);
 	}
 }
@@ -390,6 +362,35 @@ function registersParser(
 ): plugin is PluginWithParsers {
 	const parsers = (plugin as Partial<PluginWithParsers> | undefined)?.parsers;
 	return Boolean(parsers) && Object.hasOwn(parsers!, name);
+}
+
+/**
+ * Tracks changes to the plugin list and location functions across hooks. Omit
+ * `lifecycleState` to use the current values as a baseline without recording
+ * them as changes.
+ */
+function updateSnapshot(
+	{ locEnd, locStart, plugins }: ParserOptions,
+	snapshot: ParserOptionsSnapshot,
+	lifecycleState?: Partial<ParserOptionsSnapshot>
+): void {
+	if (lifecycleState) {
+		if (locEnd !== snapshot.locEnd) {
+			lifecycleState.locEnd = locEnd;
+		}
+
+		if (locStart !== snapshot.locStart) {
+			lifecycleState.locStart = locStart;
+		}
+
+		if (plugins !== snapshot.plugins) {
+			lifecycleState.plugins = plugins;
+		}
+	}
+
+	snapshot.locEnd = locEnd;
+	snapshot.locStart = locStart;
+	snapshot.plugins = plugins;
 }
 
 /**
@@ -433,23 +434,7 @@ export async function withPriorParserOptions<T>(
 			plugins: delegatedPlugins,
 		},
 		syncOptions: () => {
-			if (options.locEnd !== context.snapshot.locEnd) {
-				lifecycleState.locEnd = options.locEnd;
-			}
-
-			if (options.locStart !== context.snapshot.locStart) {
-				lifecycleState.locStart = options.locStart;
-			}
-
-			if (options.plugins !== context.snapshot.plugins) {
-				lifecycleState.plugins = options.plugins;
-			}
-
-			context.snapshot = {
-				locEnd: options.locEnd,
-				locStart: options.locStart,
-				plugins: options.plugins,
-			};
+			updateSnapshot(options, context.snapshot, lifecycleState);
 		},
 	};
 	parserOptions[PARSER_DELEGATION] = context;
@@ -481,17 +466,11 @@ export async function withPriorParserOptions<T>(
 		if (previousContext) {
 			// Reset the outer hook’s baseline so it can distinguish its own
 			// changes from those made during the nested call.
-			previousContext.snapshot = {
-				locEnd: options.locEnd,
-				locStart: options.locStart,
-				plugins: options.plugins,
-			};
+			updateSnapshot(options, previousContext.snapshot);
 			parserOptions[PARSER_DELEGATION] = previousContext;
 		} else {
 			if (entryOptions) {
-				entryOptions.locEnd = options.locEnd;
-				entryOptions.locStart = options.locStart;
-				entryOptions.plugins = options.plugins;
+				updateSnapshot(options, entryOptions);
 			}
 
 			Reflect.deleteProperty(parserOptions, PARSER_DELEGATION);

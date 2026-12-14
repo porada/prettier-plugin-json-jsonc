@@ -1251,6 +1251,32 @@ test('omits resolved lazy plugin copies from prior parser options', async () => 
 	expect(observedPlugins).not.toContain(lazyPlugin);
 });
 
+test('runs a prior lazy parser when a wrapper removes itself before delegating', async () => {
+	const parser = { ...pluginJSON.parsers.json };
+	const initialize = vi.fn(() => ({
+		...babelParsers.json,
+		preprocess: (text: string) => text.replace('foo', 'bar'),
+	}));
+	const prior = { parsers: { json: initialize } } as unknown as Plugin;
+	const wrapper = createJSONWrapperPlugin({
+		...parser,
+		preprocess(text, options): Promise<string> | string {
+			options.plugins = options.plugins.filter(
+				(plugin) => plugin !== wrapper
+			);
+			return parser.preprocess!(text, options);
+		},
+	});
+
+	const output = await format(TEST_JSON, {
+		parser: 'json',
+		plugins: [prior, wrapper],
+	});
+
+	expect(initialize).toHaveBeenCalledTimes(1);
+	expect(output).toBe('{ "bar": [1] }\n');
+});
+
 test('doesn’t initialize shadowed lazy parsers', async () => {
 	const initializeParser = vi.fn(async () => {
 		await Promise.resolve();
