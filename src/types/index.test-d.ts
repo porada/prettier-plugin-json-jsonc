@@ -35,8 +35,8 @@ test('exposes valid types', () => {
 	expectTypeOf<
 		Pick<ResolvedPriorParser, 'delegation' | 'entryOptions'>
 	>().toEqualTypeOf<{
-		delegation?: ParserDelegation;
-		entryOptions?: Pick<ParserOptions, 'locEnd' | 'locStart' | 'plugins'>;
+		delegation: ParserDelegation;
+		entryOptions: Pick<ParserOptions, 'locEnd' | 'locStart' | 'plugins'>;
 	}>();
 	expectTypeOf<ResolvedPriorParser>().toHaveProperty('lifecycleState');
 	expectTypeOf<ResolvedPriorParser>().toHaveProperty('parser');

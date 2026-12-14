@@ -1,5 +1,5 @@
 import type { Parser, ParserOptions, Plugin } from 'prettier';
-import type { ResolvedPriorParser } from '../types/index.d.ts';
+import type { ParserHookName } from '../types/index.d.ts';
 import { format, formatWithCursor } from 'prettier';
 import { parsers as babelParsers } from 'prettier/plugins/babel';
 import { printers as estreePrinters } from 'prettier/plugins/estree';
@@ -42,6 +42,42 @@ function createLocationFunctions(): Pick<Parser, 'locEnd' | 'locStart'> {
 	return {
 		locEnd: (node) => babelParsers.json.locEnd(node),
 		locStart: (node) => babelParsers.json.locStart(node),
+	};
+}
+
+async function createDelegationFixture(hook: ParserHookName) {
+	const currentParser = pluginJSON.parsers.json;
+	const priorParser: Parser = {
+		...babelParsers.json,
+		...createLocationFunctions(),
+		preprocess: (text) => text,
+	};
+	const priorPlugin: Plugin = { parsers: { json: priorParser } };
+	const plugins = [priorPlugin, pluginJSON];
+	const options = {
+		astFormat: currentParser.astFormat,
+		locEnd: currentParser.locEnd,
+		locStart: currentParser.locStart,
+		parser: 'json',
+		plugins,
+	} as unknown as ParserOptions;
+	const resolvePriorParser = createPriorParserResolver(
+		'json',
+		babelParsers.json.astFormat,
+		currentParser
+	);
+	const resolvedPriorParser = await resolvePriorParser(options, hook);
+
+	expect(resolvedPriorParser).toBeDefined();
+
+	return {
+		currentParser,
+		options,
+		plugins,
+		priorParser,
+		priorPlugin,
+		resolvedPriorParser: resolvedPriorParser!,
+		resolvePriorParser,
 	};
 }
 
@@ -242,149 +278,66 @@ test('preserves the selected parser name between hooks', async () => {
 	expect(result?.parser).toBe(priorParser);
 });
 
-test('sets and restores prior parser location functions', async () => {
-	const currentParser = pluginJSON.parsers.json;
-	const { locEnd, locStart } = createLocationFunctions();
-
-	const priorParser: Parser = {
-		...babelParsers.json,
-		locEnd,
-		locStart,
-	};
-
-	const plugins: ParserOptions['plugins'] = [];
-
-	const options = {
-		astFormat: currentParser.astFormat,
-		locEnd: currentParser.locEnd,
-		locStart: currentParser.locStart,
-		plugins: [pluginJSON],
-	} as unknown as ParserOptions;
-
-	const originalPlugins = options.plugins;
+test.each([
+	['keeps the prior parser’s', 'parse'],
+	['restores the original', 'preprocess'],
+] as const)('%s location functions after `%s` succeeds', async (_, hook) => {
+	const {
+		currentParser,
+		options,
+		plugins,
+		priorParser,
+		priorPlugin,
+		resolvedPriorParser,
+	} = await createDelegationFixture(hook);
 
 	const callback = vi.fn(async (delegatedOptions: ParserOptions) => {
 		await Promise.resolve();
 
-		expect(delegatedOptions.locEnd).toBe(locEnd);
-		expect(delegatedOptions.locStart).toBe(locStart);
+		expect(delegatedOptions.locEnd).toBe(priorParser.locEnd);
+		expect(delegatedOptions.locStart).toBe(priorParser.locStart);
+		expect(delegatedOptions.plugins).toStrictEqual([priorPlugin]);
+
+		return TEST_JSON;
 	});
 
-	await withPriorParserOptions(
-		options,
-		{ lifecycleState: {}, parser: priorParser, plugins },
-		callback
-	);
+	await expect(
+		withPriorParserOptions(options, resolvedPriorParser, callback)
+	).resolves.toBe(TEST_JSON);
+
+	const expectedParser = hook === 'parse' ? priorParser : currentParser;
 
 	expect(callback).toHaveBeenCalledTimes(1);
-	expect(options.locEnd).toBe(currentParser.locEnd);
-	expect(options.locStart).toBe(currentParser.locStart);
-	expect(options.plugins).toBe(originalPlugins);
+	expect(options.astFormat).toBe(currentParser.astFormat);
+	expect(options.locEnd).toBe(expectedParser.locEnd);
+	expect(options.locStart).toBe(expectedParser.locStart);
+	expect(options.plugins).toBe(plugins);
+	expect(resolvedPriorParser.lifecycleState).toStrictEqual({});
 });
 
 test.each(['parse', 'preprocess'] as const)(
-	'retains prior parser locations only after `%s` succeeds',
+	'restores the original options when `%s` rejects without changing them',
 	async (hook) => {
-		const currentParser = pluginJSON.parsers.json;
-		const { locEnd, locStart } = createLocationFunctions();
-
-		const priorParser: Parser = { ...babelParsers.json, locEnd, locStart };
-
-		const lifecycleState: ResolvedPriorParser['lifecycleState'] = {};
-		const plugins: ParserOptions['plugins'] = [pluginJSON];
-
-		const options = {
-			astFormat: currentParser.astFormat,
-			locEnd: currentParser.locEnd,
-			locStart: currentParser.locStart,
+		const {
+			currentParser,
+			options,
 			plugins,
-		} as unknown as ParserOptions;
-
-		const callback = vi.fn(async (delegatedOptions: ParserOptions) => {
-			await Promise.resolve();
-
-			expect(delegatedOptions.locEnd).toBe(locEnd);
-			expect(delegatedOptions.locStart).toBe(locStart);
-
-			return TEST_JSON;
-		});
-
-		await expect(
-			withPriorParserOptions(
-				options,
-				{
-					delegation: {
-						hook,
-						parserName: 'json',
-						plugins: [],
-						resolveNext: vi.fn().mockResolvedValue(undefined),
-					},
-					lifecycleState,
-					parser: priorParser,
-					plugins: [],
-				},
-				callback
-			)
-		).resolves.toBe(TEST_JSON);
-
-		expect(callback).toHaveBeenCalledTimes(1);
-		expect(options.astFormat).toBe(currentParser.astFormat);
-		expect(options.locEnd).toBe(
-			hook === 'parse' ? locEnd : currentParser.locEnd
-		);
-		expect(options.locStart).toBe(
-			hook === 'parse' ? locStart : currentParser.locStart
-		);
-		expect(options.plugins).toBe(plugins);
-		expect(lifecycleState).toStrictEqual({});
-	}
-);
-
-test.each(['parse', 'preprocess'] as const)(
-	'restores prior parser options when `%s` rejects',
-	async (hook) => {
-		const currentParser = pluginJSON.parsers.json;
-		const { locEnd, locStart } = createLocationFunctions();
-
-		const priorParser: Parser = { ...babelParsers.json, locEnd, locStart };
-
-		const lifecycleState: ResolvedPriorParser['lifecycleState'] = {};
-		const plugins: ParserOptions['plugins'] = [pluginJSON];
-
-		const options = {
-			astFormat: currentParser.astFormat,
-			locEnd: currentParser.locEnd,
-			locStart: currentParser.locStart,
-			plugins,
-		} as unknown as ParserOptions;
-
+			priorParser,
+			resolvedPriorParser,
+		} = await createDelegationFixture(hook);
 		const error = new Error();
 
 		const callback = vi.fn(async (delegatedOptions: ParserOptions) => {
 			await Promise.resolve();
 
-			expect(delegatedOptions.locEnd).toBe(locEnd);
-			expect(delegatedOptions.locStart).toBe(locStart);
+			expect(delegatedOptions.locEnd).toBe(priorParser.locEnd);
+			expect(delegatedOptions.locStart).toBe(priorParser.locStart);
 
 			throw error;
 		});
 
 		await expect(
-			withPriorParserOptions(
-				options,
-				{
-					delegation: {
-						hook,
-						parserName: 'json',
-						plugins: [],
-						resolveNext: vi.fn().mockResolvedValue(undefined),
-					},
-					lifecycleState,
-					parser: priorParser,
-					plugins: [],
-				},
-				callback
-			)
+			withPriorParserOptions(options, resolvedPriorParser, callback)
 		).rejects.toBe(error);
 
 		expect(callback).toHaveBeenCalledTimes(1);
@@ -392,43 +345,23 @@ test.each(['parse', 'preprocess'] as const)(
 		expect(options.locEnd).toBe(currentParser.locEnd);
 		expect(options.locStart).toBe(currentParser.locStart);
 		expect(options.plugins).toBe(plugins);
-		expect(lifecycleState).toStrictEqual({});
+		expect(resolvedPriorParser.lifecycleState).toStrictEqual({});
 	}
 );
 
 test.each(['parse', 'preprocess'] as const)(
-	'preserves hook-written lifecycle changes when `%s` rejects',
+	'keeps changes to a location function and the plugin list when `%s` rejects',
 	async (hook) => {
-		const currentParser = pluginJSON.parsers.json;
-		const { locEnd, locStart } = createLocationFunctions();
-
+		const { currentParser, options, resolvedPriorParser } =
+			await createDelegationFixture(hook);
+		const { locStart } = createLocationFunctions();
 		const replacementPlugins: ParserOptions['plugins'] = [];
-		const priorParser: Parser = { ...babelParsers.json, locEnd };
-		const lifecycleState: ResolvedPriorParser['lifecycleState'] = {};
-
-		const options = {
-			astFormat: currentParser.astFormat,
-			locEnd: currentParser.locEnd,
-			locStart: currentParser.locStart,
-			plugins: [pluginJSON],
-		} as unknown as ParserOptions;
-
 		const error = new Error();
 
 		await expect(
 			withPriorParserOptions(
 				options,
-				{
-					delegation: {
-						hook,
-						parserName: 'json',
-						plugins: [],
-						resolveNext: vi.fn().mockResolvedValue(undefined),
-					},
-					lifecycleState,
-					parser: priorParser,
-					plugins: [],
-				},
+				resolvedPriorParser,
 				async (delegatedOptions) => {
 					await Promise.resolve();
 					delegatedOptions.locStart = locStart;
@@ -443,53 +376,26 @@ test.each(['parse', 'preprocess'] as const)(
 		expect(options.locEnd).toBe(currentParser.locEnd);
 		expect(options.locStart).toBe(locStart);
 		expect(options.plugins).toBe(replacementPlugins);
-		expect(lifecycleState).toStrictEqual({
+		expect(resolvedPriorParser.lifecycleState).toStrictEqual({
 			locStart,
 			plugins: replacementPlugins,
 		});
 	}
 );
 
-test('distinguishes adopted entry locations from explicit resets', async () => {
-	const currentParser = pluginJSON.parsers.json;
-	const { locEnd, locStart } = createLocationFunctions();
-
-	const priorPlugin: Plugin = {
-		parsers: {
-			json: {
-				...babelParsers.json,
-				locEnd,
-				locStart,
-			},
-		},
-	};
-
-	const resolvePriorParser = createPriorParserResolver(
-		'json',
-		babelParsers.json.astFormat,
-		currentParser
-	);
-
-	const options = {
-		astFormat: currentParser.astFormat,
-		locEnd: currentParser.locEnd,
-		locStart: currentParser.locStart,
-		parser: 'json',
-		plugins: [priorPlugin, pluginJSON],
-	} as unknown as ParserOptions;
-
-	const resolvedPriorParser = await resolvePriorParser(options, 'parse');
-
-	expect(resolvedPriorParser).toBeDefined();
-
-	await withPriorParserOptions(
+test('distinguishes explicit resets from location functions kept after `parse`', async () => {
+	const {
+		currentParser,
 		options,
-		resolvedPriorParser!,
-		() => TEST_JSON
-	);
+		priorParser,
+		resolvedPriorParser,
+		resolvePriorParser,
+	} = await createDelegationFixture('parse');
 
-	expect(options.locEnd).toBe(locEnd);
-	expect(options.locStart).toBe(locStart);
+	await withPriorParserOptions(options, resolvedPriorParser, () => TEST_JSON);
+
+	expect(options.locEnd).toBe(priorParser.locEnd);
+	expect(options.locStart).toBe(priorParser.locStart);
 
 	const repeatedPriorParser = await resolvePriorParser(options, 'parse');
 
@@ -654,23 +560,13 @@ test('respects `cursorOffset` with prior parser locations', async () => {
 });
 
 test('preserves plugin lists reassigned by prior parsers', async () => {
-	const currentParser = pluginJSON.parsers.json;
+	const { options, resolvedPriorParser } =
+		await createDelegationFixture('preprocess');
 	const reassignedPlugins: ParserOptions['plugins'] = [];
-
-	const options = {
-		astFormat: currentParser.astFormat,
-		locEnd: currentParser.locEnd,
-		locStart: currentParser.locStart,
-		plugins: [pluginJSON],
-	} as unknown as ParserOptions;
 
 	await withPriorParserOptions(
 		options,
-		{
-			lifecycleState: {},
-			parser: babelParsers.json,
-			plugins: [],
-		},
+		resolvedPriorParser,
 		async (delegatedOptions) => {
 			await Promise.resolve();
 			delegatedOptions.plugins = reassignedPlugins;

@@ -15,7 +15,7 @@ const PARSER_MARKER = Symbol.for('prettier-plugin-json-jsonc.parser');
 const PARSER_ORIGIN = Symbol.for('prettier-plugin-json-jsonc.parser-origin');
 
 type ParserContext = {
-	delegation?: ParserDelegation;
+	delegation: ParserDelegation;
 	runningHooks: ReadonlySet<ParserHook>;
 	snapshot: ParserOptionsSnapshot;
 	syncOptions: () => void;
@@ -23,7 +23,7 @@ type ParserContext = {
 
 type ParserHook = Parser[ParserHookName];
 
-type ParserOptionsSnapshot = NonNullable<ResolvedPriorParser['entryOptions']>;
+type ParserOptionsSnapshot = ResolvedPriorParser['entryOptions'];
 
 type ParserOptionsWithContext = ParserOptions & {
 	[PARSER_DELEGATION]?: ParserContext;
@@ -408,26 +408,21 @@ export async function withPriorParserOptions<T>(
 	previousContext?.syncOptions();
 
 	const { astFormat, locEnd, locStart, plugins } = options;
-	const { entryOptions, lifecycleState } = priorParser;
-	const delegatedLocEnd = lifecycleState.locEnd ?? priorParser.parser.locEnd;
-	const delegatedLocStart =
-		lifecycleState.locStart ?? priorParser.parser.locStart;
+	const { delegation, entryOptions, lifecycleState, parser } = priorParser;
+	const delegatedLocEnd = lifecycleState.locEnd ?? parser.locEnd;
+	const delegatedLocStart = lifecycleState.locStart ?? parser.locStart;
 	const delegatedPlugins = priorParser.plugins;
 
-	options.astFormat = priorParser.parser.astFormat;
+	options.astFormat = parser.astFormat;
 	options.locEnd = delegatedLocEnd;
 	options.locStart = delegatedLocStart;
 	options.plugins = delegatedPlugins;
 
-	const runningHooks = new Set(previousContext?.runningHooks);
-
-	if (priorParser.delegation) {
-		runningHooks.add(priorParser.parser[priorParser.delegation.hook]);
-	}
-
 	const context: ParserContext = {
-		delegation: priorParser.delegation,
-		runningHooks,
+		delegation,
+		runningHooks: new Set(previousContext?.runningHooks).add(
+			parser[delegation.hook]
+		),
 		snapshot: {
 			locEnd: delegatedLocEnd,
 			locStart: delegatedLocStart,
@@ -443,7 +438,7 @@ export async function withPriorParserOptions<T>(
 	try {
 		const result = await callback(options);
 
-		if (context.delegation?.hook === 'parse') {
+		if (delegation.hook === 'parse') {
 			parsedLocations = {
 				locEnd: options.locEnd,
 				locStart: options.locStart,
@@ -469,10 +464,7 @@ export async function withPriorParserOptions<T>(
 			updateSnapshot(options, previousContext.snapshot);
 			parserOptions[PARSER_DELEGATION] = previousContext;
 		} else {
-			if (entryOptions) {
-				updateSnapshot(options, entryOptions);
-			}
-
+			updateSnapshot(options, entryOptions);
 			Reflect.deleteProperty(parserOptions, PARSER_DELEGATION);
 		}
 	}

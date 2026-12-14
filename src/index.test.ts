@@ -5,7 +5,7 @@ import * as pluginSortJSON from 'prettier-plugin-sort-json';
 import * as pluginBabel from 'prettier/plugins/babel';
 import * as pluginEstree from 'prettier/plugins/estree';
 import { format as standaloneFormat } from 'prettier/standalone';
-import { describe, expect, expectTypeOf, test } from 'vite-plus/test';
+import { describe, expect, expectTypeOf, test, vi } from 'vite-plus/test';
 import * as pluginJSON from './index.ts';
 
 test('exposes correct public API', () => {
@@ -541,6 +541,25 @@ ${selectedInput},
 		const output = await format(input, options);
 
 		expect(output).toMatchSnapshot();
+	});
+
+	test('runs an earlier `preprocess` hook once when this plugin is listed twice', async () => {
+		const preprocess = vi.fn((text: string) => text.replace('[', '[2,'));
+		const priorPlugin: Plugin = {
+			parsers: {
+				[parser]: { ...pluginBabel.parsers[parser], preprocess },
+			},
+		};
+
+		const output = await format('[1]', {
+			jsonCollectionWrap: 'expand',
+			parser,
+			plugins: [priorPlugin, pluginJSON, pluginJSON],
+			trailingComma: 'none',
+		});
+
+		expect(preprocess).toHaveBeenCalledTimes(1);
+		expect(output).toBe('[\n  2,\n  1\n]\n');
 	});
 
 	if (parser === 'json') {
