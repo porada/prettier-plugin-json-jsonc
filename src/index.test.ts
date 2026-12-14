@@ -100,18 +100,20 @@ describe.each(TESTS)('%s', (_, parser, input) => {
 	});
 
 	if (parser === 'json') {
-		test('normalizes numbers', async () => {
+		test('matches Prettier’s number normalization', async () => {
+			const input = '{"foo":1.230}';
 			const options = {
 				parser,
 				plugins: [pluginJSON],
 			};
+			const expectedOutput = await format(input, {
+				...options,
+				plugins: [],
+			});
 
-			const output = await format('{"foo":1.230}', options);
+			const output = await format(input, options);
 
-			expect(output).toMatchInlineSnapshot(`
-				"{ "foo": 1.23 }
-				"
-			`);
+			expect(output).toBe(expectedOutput);
 			await expect(format(output, options)).resolves.toBe(output);
 		});
 	}
@@ -172,15 +174,14 @@ describe.each(TESTS)('%s', (_, parser, input) => {
 				parser,
 				plugins: [pluginJSON],
 			};
+			const expectedOutput = await format(input, {
+				...options,
+				plugins: [],
+			});
 
 			const output = await format(input, options);
 
-			expect(output).toMatchInlineSnapshot(`
-				"/** @format */
-
-				{ "foo": [1] }
-				"
-			`);
+			expect(output).toBe(expectedOutput);
 			await expect(format(output, options)).resolves.toBe(output);
 		});
 	}
@@ -227,14 +228,14 @@ ${selectedInput},
 				plugins: [pluginJSON],
 				requirePragma: true,
 			};
+			const expectedOutput = await format(input, {
+				...options,
+				plugins: [],
+			});
 
 			const output = await format(input, options);
 
-			expect(output).toMatchInlineSnapshot(`
-				"/** @format */
-				{ "foo": [1] }
-				"
-			`);
+			expect(output).toBe(expectedOutput);
 			await expect(format(output, options)).resolves.toBe(output);
 			await expect(format(unformattedInput, options)).resolves.toBe(
 				unformattedInput
@@ -248,41 +249,34 @@ ${selectedInput},
 			plugins: [pluginJSON],
 			tabWidth: 4,
 		};
+		const expectedOutput = await format(input, { ...options, plugins: [] });
 
 		const output = await format(input, options);
 
-		expect(output).toMatchSnapshot();
+		expect(output).toBe(expectedOutput);
 		await expect(format(output, options)).resolves.toBe(output);
 	});
 
 	if (parser === 'jsonc') {
-		test('respects `trailingComma`', async () => {
-			const options = {
-				all: {
+		test.each(['all', 'none'] as const)(
+			'respects `trailingComma` set to `%s`',
+			async (trailingComma) => {
+				const options = {
 					parser,
 					plugins: [pluginJSON],
-					trailingComma: 'all' as const,
-				},
-				none: {
-					parser,
-					plugins: [pluginJSON],
-					trailingComma: 'none' as const,
-				},
-			};
+					trailingComma,
+				};
+				const expectedOutput = await format(input, {
+					...options,
+					plugins: [],
+				});
 
-			const outputs = {
-				all: await format(input, options.all),
-				none: await format(input, options.none),
-			};
+				const output = await format(input, options);
 
-			expect(outputs).toMatchSnapshot();
-			await expect(format(outputs.all, options.all)).resolves.toBe(
-				outputs.all
-			);
-			await expect(format(outputs.none, options.none)).resolves.toBe(
-				outputs.none
-			);
-		});
+				expect(output).toBe(expectedOutput);
+				await expect(format(output, options)).resolves.toBe(output);
+			}
+		);
 
 		test('respects `trailingComma` in standalone mode', async () => {
 			const options = {
@@ -304,10 +298,11 @@ ${selectedInput},
 			plugins: [pluginJSON],
 			useTabs: true,
 		};
+		const expectedOutput = await format(input, { ...options, plugins: [] });
 
 		const output = await format(input, options);
 
-		expect(output).toMatchSnapshot();
+		expect(output).toBe(expectedOutput);
 		await expect(format(output, options)).resolves.toBe(output);
 	});
 

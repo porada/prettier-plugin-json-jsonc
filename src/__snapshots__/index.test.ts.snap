@@ -80,46 +80,6 @@ exports[`JSON > formats output from other plugins’ parser hooks 1`] = `
 "
 `;
 
-exports[`JSON > respects \`tabWidth\` 1`] = `
-"{
-    // Comment 1
-    "foo": [1, 2],
-    "bar": /* Comment 2 */ [3],
-    // Comment 3
-    "baz": { "qux": [4] },
-    "quux": [], // Comment 4
-    "corge": {},
-    "grault": [
-        { "garply": 5, "waldo": 6 },
-        { "fred": 7, "plugh": 8 }
-    ],
-    "xyzzy": {
-        "thud": 9
-    }
-}
-"
-`;
-
-exports[`JSON > respects \`useTabs\` 1`] = `
-"{
-	// Comment 1
-	"foo": [1, 2],
-	"bar": /* Comment 2 */ [3],
-	// Comment 3
-	"baz": { "qux": [4] },
-	"quux": [], // Comment 4
-	"corge": {},
-	"grault": [
-		{ "garply": 5, "waldo": 6 },
-		{ "fred": 7, "plugh": 8 }
-	],
-	"xyzzy": {
-		"thud": 9
-	}
-}
-"
-`;
-
 exports[`JSON > supports \`jsonCollectionWrap\` 1`] = `
 {
   "collapse": "{
@@ -225,72 +185,6 @@ exports[`JSON.stringify > formats output from other plugins’ parser hooks 1`] 
   "bar": [
     "baz"
   ]
-}
-"
-`;
-
-exports[`JSON.stringify > respects \`tabWidth\` 1`] = `
-"{
-    "foo": [
-        1,
-        2
-    ],
-    "bar": [
-        3
-    ],
-    "baz": {
-        "qux": [
-            4
-        ]
-    },
-    "quux": [],
-    "corge": {},
-    "grault": [
-        {
-            "garply": 5,
-            "waldo": 6
-        },
-        {
-            "fred": 7,
-            "plugh": 8
-        }
-    ],
-    "xyzzy": {
-        "thud": 9
-    }
-}
-"
-`;
-
-exports[`JSON.stringify > respects \`useTabs\` 1`] = `
-"{
-	"foo": [
-		1,
-		2
-	],
-	"bar": [
-		3
-	],
-	"baz": {
-		"qux": [
-			4
-		]
-	},
-	"quux": [],
-	"corge": {},
-	"grault": [
-		{
-			"garply": 5,
-			"waldo": 6
-		},
-		{
-			"fred": 7,
-			"plugh": 8
-		}
-	],
-	"xyzzy": {
-		"thud": 9
-	}
 }
 "
 `;
@@ -431,85 +325,6 @@ exports[`JSONC > formats output from other plugins’ parser hooks 1`] = `
   "bar": [
     "baz",
   ],
-}
-"
-`;
-
-exports[`JSONC > respects \`tabWidth\` 1`] = `
-"{
-    // Comment 1
-    "foo": [1, 2],
-    "bar": /* Comment 2 */ [3],
-    // Comment 3
-    "baz": { "qux": [4] },
-    "quux": [], // Comment 4
-    "corge": {},
-    "grault": [
-        { "garply": 5, "waldo": 6 },
-        { "fred": 7, "plugh": 8 },
-    ],
-    "xyzzy": {
-        "thud": 9,
-    },
-}
-"
-`;
-
-exports[`JSONC > respects \`trailingComma\` 1`] = `
-{
-  "all": "{
-  // Comment 1
-  "foo": [1, 2],
-  "bar": /* Comment 2 */ [3],
-  // Comment 3
-  "baz": { "qux": [4] },
-  "quux": [], // Comment 4
-  "corge": {},
-  "grault": [
-    { "garply": 5, "waldo": 6 },
-    { "fred": 7, "plugh": 8 },
-  ],
-  "xyzzy": {
-    "thud": 9,
-  },
-}
-",
-  "none": "{
-  // Comment 1
-  "foo": [1, 2],
-  "bar": /* Comment 2 */ [3],
-  // Comment 3
-  "baz": { "qux": [4] },
-  "quux": [], // Comment 4
-  "corge": {},
-  "grault": [
-    { "garply": 5, "waldo": 6 },
-    { "fred": 7, "plugh": 8 }
-  ],
-  "xyzzy": {
-    "thud": 9
-  }
-}
-",
-}
-`;
-
-exports[`JSONC > respects \`useTabs\` 1`] = `
-"{
-	// Comment 1
-	"foo": [1, 2],
-	"bar": /* Comment 2 */ [3],
-	// Comment 3
-	"baz": { "qux": [4] },
-	"quux": [], // Comment 4
-	"corge": {},
-	"grault": [
-		{ "garply": 5, "waldo": 6 },
-		{ "fred": 7, "plugh": 8 },
-	],
-	"xyzzy": {
-		"thud": 9,
-	},
 }
 "
 `;

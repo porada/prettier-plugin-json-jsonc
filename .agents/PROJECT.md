@@ -68,6 +68,10 @@ When Prettier selects this plugin’s parser, `requirePragma` uses the native `h
 
 For all three parsers, Prettier selects this plugin’s printer by its [private AST format](#parser-composition), even with `jsonCollectionWrap: 'inherit'`. This bypasses another plugin’s custom `estree` or `estree-json` printer in either plugin order. Prettier takes `defaultOptions` from the plugin that supplies the selected printer, so the other printer provider’s defaults also stop applying.
 
+### TypeScript Compatibility
+
+With Prettier 3.8, TypeScript can report `TS2322` when you assign this plugin to Prettier’s `Plugin` type. The published printer declarations use a newer callback signature. This affects type checking only.
+
 ## Parser Composition
 
 The `json` and `jsonc` parsers use a private AST format so the plugin can adjust collection wrapping without replacing the ESTree printer for other languages. The `json-stringify` parser uses `prettier-plugin-json-jsonc.estree-json` so Prettier’s native printer handles [manifest formatting](../README.md#does-this-plugin-work-with-files-like-packagejson-and-composerjson) even when another plugin provides a custom `estree-json` printer. An unrelated parser using `estree-json` keeps the printer Prettier would otherwise select.
