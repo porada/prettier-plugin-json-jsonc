@@ -1,4 +1,4 @@
-import type { Plugin } from 'prettier';
+import type { Parser, Plugin, Printer, SupportOption } from 'prettier';
 import type { PluginOptions } from './index.ts';
 import { format, formatWithCursor } from 'prettier';
 import * as pluginSortJSON from 'prettier-plugin-sort-json';
@@ -15,6 +15,10 @@ test('exposes correct public API', () => {
 	expect(pluginJSON).toHaveProperty('parsers');
 	expect(pluginJSON).toHaveProperty('printers');
 
+	expect(pluginJSON.options).toHaveProperty('bracketSpacing');
+	expect(pluginJSON.options).toHaveProperty('jsonCollectionWrap');
+	expect(pluginJSON.options).toHaveProperty('objectWrap');
+	expect(pluginJSON.options).toHaveProperty('trailingComma');
 	expect(pluginJSON.parsers).toHaveProperty('json');
 	expect(pluginJSON.parsers).toHaveProperty('json-stringify');
 	expect(pluginJSON.parsers).toHaveProperty('jsonc');
@@ -25,6 +29,22 @@ test('exposes correct public API', () => {
 	expect(pluginJSON.printers).toHaveProperty(
 		'prettier-plugin-json-jsonc.estree-json'
 	);
+
+	expectTypeOf(pluginJSON.options.bracketSpacing).toExtend<SupportOption>();
+	expectTypeOf(
+		pluginJSON.options.jsonCollectionWrap
+	).toExtend<SupportOption>();
+	expectTypeOf(pluginJSON.options.objectWrap).toExtend<SupportOption>();
+	expectTypeOf(pluginJSON.options.trailingComma).toExtend<SupportOption>();
+	expectTypeOf(pluginJSON.parsers.json).toExtend<Parser>();
+	expectTypeOf(pluginJSON.parsers['json-stringify']).toExtend<Parser>();
+	expectTypeOf(pluginJSON.parsers.jsonc).toExtend<Parser>();
+	expectTypeOf(
+		pluginJSON.printers['prettier-plugin-json-jsonc.estree']
+	).toExtend<Printer>();
+	expectTypeOf(
+		pluginJSON.printers['prettier-plugin-json-jsonc.estree-json']
+	).toExtend<Printer>();
 
 	expectTypeOf<PluginOptions>().toEqualTypeOf<{
 		jsonCollectionWrap?: 'collapse' | 'expand' | 'inherit' | undefined;

@@ -9,19 +9,6 @@ import { createPriorParserResolver, withPriorParserOptions } from './index.ts';
 
 const TEST_JSON = '{"foo":[1]}';
 
-function getDirectParser(
-	plugin: typeof pluginJSON,
-	parserName: 'json' | 'json-stringify' | 'jsonc'
-): Parser {
-	const parser = plugin.parsers?.[parserName];
-
-	if (!parser || typeof parser === 'function') {
-		throw new TypeError(`Expected a direct \`${parserName}\` parser`);
-	}
-
-	return parser;
-}
-
 function createJSONWrapperPlugin(parser: Parser): Plugin {
 	return {
 		parsers: { json: parser },
@@ -44,8 +31,8 @@ function createRegisteredPlugin(
 	const registerParser = PARSER_REGISTRATIONS[registration];
 
 	const parsers = {
-		json: registerParser(getDirectParser(pluginJSON, 'json')),
-		jsonc: registerParser(getDirectParser(pluginJSON, 'jsonc')),
+		json: registerParser(pluginJSON.parsers.json),
+		jsonc: registerParser(pluginJSON.parsers.jsonc),
 	};
 
 	return { parsers, printers: pluginJSON.printers } as unknown as Plugin;
@@ -59,7 +46,7 @@ function createLocationFunctions(): Pick<Parser, 'locEnd' | 'locStart'> {
 }
 
 function createRejectionFixture() {
-	const parser = getDirectParser(pluginJSON, 'json');
+	const parser = pluginJSON.parsers.json;
 	const delegationKey = Symbol.for(
 		'prettier-plugin-json-jsonc.parser-delegation'
 	);
@@ -155,7 +142,7 @@ test('returns `undefined` without a prior parser', async () => {
 	const resolvePriorParser = createPriorParserResolver(
 		'json',
 		babelParsers.json.astFormat,
-		getDirectParser(pluginJSON, 'json')
+		pluginJSON.parsers.json
 	);
 
 	const options = {
@@ -177,7 +164,7 @@ test('resolves prior parsers from callable plugin values', async () => {
 	const resolvePriorParser = createPriorParserResolver(
 		'json',
 		babelParsers.json.astFormat,
-		getDirectParser(pluginJSON, 'json')
+		pluginJSON.parsers.json
 	);
 
 	const options = {
@@ -194,7 +181,7 @@ test('resolves prior parsers from callable plugin values', async () => {
 });
 
 test('doesn’t resolve canonical parsers for aliased exports', async () => {
-	const currentParser = getDirectParser(pluginJSON, 'jsonc');
+	const currentParser = pluginJSON.parsers.jsonc;
 	const initializeCanonicalParser = vi.fn(async (): Promise<Parser> => {
 		await Promise.resolve();
 		return babelParsers.jsonc;
@@ -225,7 +212,7 @@ test('doesn’t resolve canonical parsers for aliased exports', async () => {
 });
 
 test('preserves the selected parser name between hooks', async () => {
-	const currentParser = getDirectParser(pluginJSON, 'json');
+	const currentParser = pluginJSON.parsers.json;
 	const priorParser: Parser = {
 		...babelParsers.json,
 		preprocess: (text) => text,
@@ -256,7 +243,7 @@ test('preserves the selected parser name between hooks', async () => {
 });
 
 test('sets and restores prior parser location functions', async () => {
-	const currentParser = getDirectParser(pluginJSON, 'json');
+	const currentParser = pluginJSON.parsers.json;
 	const { locEnd, locStart } = createLocationFunctions();
 
 	const priorParser: Parser = {
@@ -298,7 +285,7 @@ test('sets and restores prior parser location functions', async () => {
 test.each(['parse', 'preprocess'] as const)(
 	'retains prior parser locations only after `%s` succeeds',
 	async (hook) => {
-		const currentParser = getDirectParser(pluginJSON, 'json');
+		const currentParser = pluginJSON.parsers.json;
 		const { locEnd, locStart } = createLocationFunctions();
 
 		const priorParser: Parser = { ...babelParsers.json, locEnd, locStart };
@@ -356,7 +343,7 @@ test.each(['parse', 'preprocess'] as const)(
 test.each(['parse', 'preprocess'] as const)(
 	'restores prior parser options when `%s` rejects',
 	async (hook) => {
-		const currentParser = getDirectParser(pluginJSON, 'json');
+		const currentParser = pluginJSON.parsers.json;
 		const { locEnd, locStart } = createLocationFunctions();
 
 		const priorParser: Parser = { ...babelParsers.json, locEnd, locStart };
@@ -412,7 +399,7 @@ test.each(['parse', 'preprocess'] as const)(
 test.each(['parse', 'preprocess'] as const)(
 	'preserves hook-written lifecycle changes when `%s` rejects',
 	async (hook) => {
-		const currentParser = getDirectParser(pluginJSON, 'json');
+		const currentParser = pluginJSON.parsers.json;
 		const { locEnd, locStart } = createLocationFunctions();
 
 		const replacementPlugins: ParserOptions['plugins'] = [];
@@ -464,7 +451,7 @@ test.each(['parse', 'preprocess'] as const)(
 );
 
 test('distinguishes adopted entry locations from explicit resets', async () => {
-	const currentParser = getDirectParser(pluginJSON, 'json');
+	const currentParser = pluginJSON.parsers.json;
 	const { locEnd, locStart } = createLocationFunctions();
 
 	const priorPlugin: Plugin = {
@@ -529,7 +516,7 @@ test('distinguishes adopted entry locations from explicit resets', async () => {
 test.each(['parse', 'preprocess'] as const)(
 	'tracks entry option resets after `%s` rejects',
 	async (hook) => {
-		const currentParser = getDirectParser(pluginJSON, 'json');
+		const currentParser = pluginJSON.parsers.json;
 		const { locEnd, locStart } = createLocationFunctions();
 
 		const priorPlugin: Plugin = {
@@ -667,7 +654,7 @@ test('respects `cursorOffset` with prior parser locations', async () => {
 });
 
 test('preserves plugin lists reassigned by prior parsers', async () => {
-	const currentParser = getDirectParser(pluginJSON, 'json');
+	const currentParser = pluginJSON.parsers.json;
 	const reassignedPlugins: ParserOptions['plugins'] = [];
 
 	const options = {
@@ -703,8 +690,8 @@ test.each(['json', 'jsonc'] as const)(
 		vi.resetModules();
 
 		const secondPlugin = await import('../index.ts');
-		const firstParser = getDirectParser(firstPlugin, parserName);
-		const secondParser = getDirectParser(secondPlugin, parserName);
+		const firstParser = firstPlugin.parsers[parserName];
+		const secondParser = secondPlugin.parsers[parserName];
 
 		expect(firstParser.parse).not.toBe(secondParser.parse);
 
@@ -901,7 +888,7 @@ test.each([
 ] as const)(
 	'runs lazy copied hooks once when placed %s with the `%s` parser',
 	async (placement, parserName) => {
-		const parser = getDirectParser(pluginJSON, parserName);
+		const parser = pluginJSON.parsers[parserName];
 		const parse = vi.fn(function (
 			this: Parser,
 			text: string,
@@ -996,7 +983,7 @@ test.each([
 ] as const)(
 	'runs %s after plugin list replacement with the `%s` parser',
 	async (_, parserName, hook, preserveReceiver) => {
-		const parser = getDirectParser(pluginJSON, parserName);
+		const parser = pluginJSON.parsers[parserName];
 		const priorHook = vi.fn((text: string, options: ParserOptions) =>
 			parser[hook]!(text.replace('[', '[2,'), options)
 		);
@@ -1228,7 +1215,7 @@ test('preserves reassigned plugins without omitted plugins', async () => {
 });
 
 test('omits resolved lazy plugin copies from prior parser options', async () => {
-	const parser = getDirectParser(pluginJSON, 'json');
+	const parser = pluginJSON.parsers.json;
 
 	let observedPlugins: ParserOptions['plugins'] | undefined;
 
@@ -1319,7 +1306,7 @@ test('passes the compatibility options argument to prior parsers', async () => {
 });
 
 test('matches its own output after wrappers that copy the current parser hooks', async () => {
-	const parser = getDirectParser(pluginJSON, 'json');
+	const parser = pluginJSON.parsers.json;
 	const wrapperPlugin = createJSONWrapperPlugin({ ...parser });
 
 	const expectedOutput = await format(TEST_JSON, {
@@ -1336,7 +1323,7 @@ test('matches its own output after wrappers that copy the current parser hooks',
 });
 
 test('continues to prior parsers through copied wrappers', async () => {
-	const parser = getDirectParser(pluginJSON, 'json');
+	const parser = pluginJSON.parsers.json;
 
 	const priorPlugin: Plugin = {
 		parsers: {
@@ -1372,7 +1359,7 @@ test.each([
 ] as const)(
 	'applies an inheriting wrapper’s `%s` override once when the wrapper is %s',
 	async (hookName, placement) => {
-		const parser = getDirectParser(pluginJSON, 'json');
+		const parser = pluginJSON.parsers.json;
 
 		const hook = vi.fn((text: string, options: ParserOptions) =>
 			parser[hookName]!(text.replace('[', '[2,'), options)
@@ -1406,7 +1393,7 @@ test.each([
 );
 
 test('matches the wrapper’s output when it reuses the current `parse` function', async () => {
-	const parser = getDirectParser(pluginJSON, 'json');
+	const parser = pluginJSON.parsers.json;
 	const wrapperPlugin = createJSONWrapperPlugin({
 		...parser,
 		preprocess: () => '{"foo":["bar"]}\n',
@@ -1426,7 +1413,7 @@ test('matches the wrapper’s output when it reuses the current `parse` function
 });
 
 test('rejects incompatible wrappers before skipping shared hooks', async () => {
-	const parser = getDirectParser(pluginJSON, 'json');
+	const parser = pluginJSON.parsers.json;
 
 	const wrapperPlugin = createJSONWrapperPlugin({
 		...parser,
@@ -1445,7 +1432,7 @@ test('rejects incompatible wrappers before skipping shared hooks', async () => {
 });
 
 test('rejects incompatible inherited wrappers before skipping shared hooks', async () => {
-	const parser = getDirectParser(pluginJSON, 'json');
+	const parser = pluginJSON.parsers.json;
 
 	const wrapperParser = Object.assign(Object.create(parser) as Parser, {
 		astFormat: 'incompatible-json',
@@ -1471,7 +1458,7 @@ test.each([
 ] as const)(
 	'runs a selected %s wrapper’s `%s` hook with its own AST format once',
 	async (wrapperKind, hookName) => {
-		const parser = getDirectParser(pluginJSON, 'json');
+		const parser = pluginJSON.parsers.json;
 
 		const hook = vi.fn((text: string, options: ParserOptions) =>
 			parser[hookName]!(text.replace('[', '[2,'), options)
@@ -1504,7 +1491,7 @@ test.each([
 );
 
 test('avoids recursion through wrappers that copy `preprocess`', async () => {
-	const parser = getDirectParser(pluginJSON, 'json');
+	const parser = pluginJSON.parsers.json;
 	const wrapperPlugin = createJSONWrapperPlugin({
 		...parser,
 		parse: (text, options) => babelParsers.json.parse(text, options),
@@ -1531,7 +1518,7 @@ test.each([
 ] as const)(
 	'runs a prior `json` `%s` hook calling `jsonc` and a %s `jsonc` parser once',
 	async (hookName, jsoncParserKind) => {
-		const jsoncParser = getDirectParser(pluginJSON, 'jsonc');
+		const jsoncParser = pluginJSON.parsers.jsonc;
 
 		const callingHook = vi.fn((text: string, options: ParserOptions) =>
 			jsoncParser[hookName]!(text.replace('[', '[2,'), options)
@@ -1577,7 +1564,7 @@ test.each([
 test.each(['parse', 'preprocess'] as const)(
 	'runs a `%s` hook shared by prior `json` and `jsonc` parsers once',
 	async (hookName) => {
-		const jsoncParser = getDirectParser(pluginJSON, 'jsonc');
+		const jsoncParser = pluginJSON.parsers.jsonc;
 
 		const hook = vi.fn((text: string, options: ParserOptions) =>
 			jsoncParser[hookName]!(text.replace('[', '[2,'), options)
@@ -1607,8 +1594,8 @@ test.each(['parse', 'preprocess'] as const)(
 test.each(['parse', 'preprocess'] as const)(
 	'runs each prior `%s` hook once when `jsonc` delegates to `json` and back',
 	async (hookName) => {
-		const jsonParser = getDirectParser(pluginJSON, 'json');
-		const jsoncParser = getDirectParser(pluginJSON, 'jsonc');
+		const jsonParser = pluginJSON.parsers.json;
+		const jsoncParser = pluginJSON.parsers.jsonc;
 
 		const jsonHook = vi
 			.fn<(text: string, options: ParserOptions) => unknown>()
@@ -1660,7 +1647,7 @@ test.each([
 ] as const)(
 	'skips a later %s when a prior `json` `%s` hook calls `jsonc`',
 	async (laterParserLabel, hookName) => {
-		const jsoncParser = getDirectParser(pluginJSON, 'jsonc');
+		const jsoncParser = pluginJSON.parsers.jsonc;
 
 		const callingHook = vi.fn((text: string, options: ParserOptions) =>
 			jsoncParser[hookName]!(text.replace('[', '[2,'), options)
@@ -1731,7 +1718,7 @@ test.each([
 test.each(['parse', 'preprocess'] as const)(
 	'runs prior `jsonc` parsers for each call from a prior `json` `%s` hook',
 	async (hookName) => {
-		const jsoncParser = getDirectParser(pluginJSON, 'jsonc');
+		const jsoncParser = pluginJSON.parsers.jsonc;
 
 		const callingHook = vi.fn(
 			async (text: string, options: ParserOptions) => {
@@ -1799,7 +1786,7 @@ test.each(['parse', 'preprocess'] as const)(
 		vi.resetModules();
 
 		const secondPlugin = await import('../index.ts');
-		const jsoncParser = getDirectParser(firstPlugin, 'jsonc');
+		const jsoncParser = firstPlugin.parsers.jsonc;
 
 		const callingHook = vi.fn((text: string, options: ParserOptions) =>
 			jsoncParser[hookName]!(text.replace('[', '[2,'), options)
@@ -1856,7 +1843,7 @@ test.each(['parse', 'preprocess'] as const)(
 test.each(['parse', 'preprocess'] as const)(
 	'forwards the filtered list a `json` `%s` hook sets to the original `jsonc` hook',
 	async (hookName) => {
-		const jsoncParser = getDirectParser(pluginJSON, 'jsonc');
+		const jsoncParser = pluginJSON.parsers.jsonc;
 		let observedPlugins: ParserOptions['plugins'] | undefined;
 
 		const replacementHook = vi.fn(() => {
@@ -1905,8 +1892,8 @@ test.each(['parse', 'preprocess'] as const)(
 test.each(['parse', 'preprocess'] as const)(
 	'skips prior `jsonc` hooks for `%s` when the wrapper registers only `json`',
 	async (hookName) => {
-		const parser = getDirectParser(pluginJSON, 'json');
-		const jsoncParser = getDirectParser(pluginJSON, 'jsonc');
+		const parser = pluginJSON.parsers.json;
+		const jsoncParser = pluginJSON.parsers.jsonc;
 
 		const callingHook = vi.fn((text: string, options: ParserOptions) =>
 			jsoncParser[hookName]!(text.replace('[', '[2,'), options)
@@ -1958,7 +1945,7 @@ test.each([
 ] as const)(
 	'skips `%s` delegation if this plugin has only %s `jsonc` registrations',
 	async (hookName, registration) => {
-		const jsoncParser = getDirectParser(pluginJSON, 'jsonc');
+		const jsoncParser = pluginJSON.parsers.jsonc;
 
 		const callingHook = vi.fn((text: string, options: ParserOptions) =>
 			jsoncParser[hookName]!(text.replace('[', '[2,'), options)
@@ -2019,7 +2006,7 @@ test.each([
 ] as const)(
 	'doesn’t initialize a later lazy `jsonc` parser for `%s` with %s parser map',
 	async (hookName, parserMap) => {
-		const jsoncParser = getDirectParser(pluginJSON, 'jsonc');
+		const jsoncParser = pluginJSON.parsers.jsonc;
 
 		const callingHook = vi.fn((text: string, options: ParserOptions) =>
 			jsoncParser[hookName]!(text.replace('[', '[2,'), options)
@@ -2050,12 +2037,10 @@ test.each([
 			parsers: { jsonc: initializeLaterJSONCParser },
 		} as unknown as Plugin;
 
+		const registry: Record<string, Parser> = pluginJSON.parsers;
 		const registeredPlugin = {
 			'a callable': {
-				parsers: Object.assign(
-					() => undefined,
-					pluginJSON.parsers as Record<string, Parser>
-				),
+				parsers: Object.assign(() => undefined, registry),
 				printers: pluginJSON.printers,
 			},
 			'an object': pluginJSON,
@@ -2086,7 +2071,7 @@ test.each([
 test.each(['parse', 'preprocess'] as const)(
 	'rejects earlier incompatible `jsonc` parsers for a prior `json` `%s` hook',
 	async (hookName) => {
-		const jsoncParser = getDirectParser(pluginJSON, 'jsonc');
+		const jsoncParser = pluginJSON.parsers.jsonc;
 
 		const callingPlugin: Plugin = {
 			parsers: {
@@ -2118,7 +2103,7 @@ test.each(['parse', 'preprocess'] as const)(
 test.each(['after this plugin', 'alone', 'before this plugin'] as const)(
 	'uses location fields of a copied wrapper placed %s only when it’s selected',
 	async (placement) => {
-		const parser = getDirectParser(pluginJSON, 'json');
+		const parser = pluginJSON.parsers.json;
 
 		const locEnd = vi.fn(babelParsers.json.locEnd);
 		const locStart = vi.fn(babelParsers.json.locStart);
@@ -2185,7 +2170,7 @@ test.each([
 ] as const)(
 	'preserves wrapper location overrides from %s when placed %s',
 	async (source, placement) => {
-		const parser = getDirectParser(pluginJSON, 'json');
+		const parser = pluginJSON.parsers.json;
 		const { locEnd, locStart } = createLocationFunctions();
 
 		let observedLocEnd: Parser['locEnd'] | undefined;
@@ -2258,7 +2243,7 @@ test.each([
 ] as const)(
 	'passes location overrides from `%s` wrappers to the prior parser when placed %s',
 	async (hook, placement) => {
-		const parser = getDirectParser(pluginJSON, 'json');
+		const parser = pluginJSON.parsers.json;
 		const { locEnd, locStart } = createLocationFunctions();
 
 		let observedLocEnd: Parser['locEnd'] | undefined;
@@ -2338,7 +2323,7 @@ test.each([
 ] as const)(
 	'passes plugin lists from `%s` wrappers to the prior parser when placed %s',
 	async (hook, placement) => {
-		const parser = getDirectParser(pluginJSON, 'json');
+		const parser = pluginJSON.parsers.json;
 
 		let observedOptions: ParserOptions | undefined;
 		let observedPlugins: ParserOptions['plugins'] | undefined;
@@ -2417,7 +2402,7 @@ test.each([
 		vi.resetModules();
 
 		const firstPlugin = await import('../index.ts');
-		const parser = getDirectParser(firstPlugin, 'json');
+		const parser = firstPlugin.parsers.json;
 
 		if (placement === 'before an independent plugin instance') {
 			vi.resetModules();
@@ -2492,7 +2477,7 @@ test.each([
 		vi.resetModules();
 
 		const firstPlugin = await import('../index.ts');
-		const parser = getDirectParser(firstPlugin, 'json');
+		const parser = firstPlugin.parsers.json;
 
 		if (placement === 'before an independent plugin instance') {
 			vi.resetModules();
@@ -2565,7 +2550,7 @@ test.each([
 test.each(['alone', 'before this plugin'] as const)(
 	'runs wrapped hooks once when placed %s without a prior parser',
 	async (placement) => {
-		const parser = getDirectParser(pluginJSON, 'json');
+		const parser = pluginJSON.parsers.json;
 		let parseCallCount = 0;
 		let preprocessCallCount = 0;
 
@@ -2611,7 +2596,7 @@ test.each(['alone', 'before this plugin'] as const)(
 );
 
 test('restores parser locations when a wrapper rejects after delegated parsing', async () => {
-	const parser = getDirectParser(pluginJSON, 'json');
+	const parser = pluginJSON.parsers.json;
 	const { locEnd, locStart } = createLocationFunctions();
 
 	const priorPlugin: Plugin = {
@@ -2669,7 +2654,7 @@ test('restores parser locations when a wrapper rejects after delegated parsing',
 });
 
 test('preserves locations reset by a wrapper before parsing again', async () => {
-	const parser = getDirectParser(pluginJSON, 'json');
+	const parser = pluginJSON.parsers.json;
 	const { locEnd, locStart } = createLocationFunctions();
 
 	let observedParsedLocEnd: Parser['locEnd'] | undefined;
@@ -2805,8 +2790,8 @@ test.each(['copied', 'inherited'] as const)(
 		vi.resetModules();
 
 		const secondPlugin = await import('../index.ts');
-		const firstParser = getDirectParser(firstPlugin, 'json');
-		const parser = getDirectParser(secondPlugin, 'json');
+		const firstParser = firstPlugin.parsers.json;
+		const parser = secondPlugin.parsers.json;
 
 		const priorParser: Parser = {
 			...babelParsers.json,

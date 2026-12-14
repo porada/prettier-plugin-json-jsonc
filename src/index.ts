@@ -105,26 +105,26 @@ function createParser(name: ParserName): Parser {
 	return markParserAsOwn(parser);
 }
 
-export const parsers: Plugin['parsers'] = {
+export const parsers = {
 	'json': createParser('json'),
 	'json-stringify': createParser('json-stringify'),
 	'jsonc': createParser('jsonc'),
-};
+} satisfies NonNullable<Plugin['parsers']>;
 
 /**
  * The private AST format gives `json-stringify` its native printer even in
  * standalone mode without the ESTree plugin. Other parsers that use
  * `estree-json` keep the printer Prettier selects for them.
  */
-export const printers: Plugin['printers'] = {
+export const printers = {
 	[PLUGIN_ESTREE_FORMAT]: {
 		...estreePrinters.estree,
 		print: printJSON,
 	},
 	[PLUGIN_ESTREE_JSON_FORMAT]: estreePrinters['estree-json'],
-};
+} satisfies NonNullable<Plugin['printers']>;
 
-export const options: Plugin['options'] = {
+export const options = {
 	bracketSpacing: estreeOptions.bracketSpacing,
 	jsonCollectionWrap: {
 		category: 'JSON',
@@ -151,6 +151,6 @@ export const options: Plugin['options'] = {
 	},
 	objectWrap: estreeOptions.objectWrap,
 	trailingComma: estreeOptions.trailingComma,
-};
+} satisfies NonNullable<Plugin['options']>;
 
 export type { PluginOptions };
