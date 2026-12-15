@@ -413,7 +413,7 @@ test('distinguishes explicit resets from location functions kept after `parse`',
 		locStart: currentParser.locStart,
 	});
 
-	await withPriorParserOptions(options, resetPriorParser!, () => TEST_JSON);
+	await withPriorParserOptions(options, resetPriorParser, () => TEST_JSON);
 
 	expect(options.locEnd).toBe(currentParser.locEnd);
 	expect(options.locStart).toBe(currentParser.locStart);
@@ -457,7 +457,7 @@ test.each(['parse', 'preprocess'] as const)(
 		const error = new Error();
 
 		await expect(
-			withPriorParserOptions(options, resolvedPriorParser!, async () => {
+			withPriorParserOptions(options, resolvedPriorParser, async () => {
 				await Promise.resolve();
 
 				options.locEnd = locEnd;
@@ -488,7 +488,7 @@ test.each(['parse', 'preprocess'] as const)(
 
 		await withPriorParserOptions(
 			options,
-			resetPriorParser!,
+			resetPriorParser,
 			() => TEST_JSON
 		);
 
@@ -1199,7 +1199,106 @@ test('doesn’t initialize shadowed lazy parsers', async () => {
 	expect(initializeParser).not.toHaveBeenCalled();
 });
 
-test('passes the compatibility options argument to prior parsers', async () => {
+test('binds `this` to the prior parser even when its hooks shadow `call`', async () => {
+	const parser = {
+		...babelParsers.json,
+		parse: vi.fn(babelParsers.json.parse),
+		preprocess: vi.fn((text: string) => text),
+	};
+	Object.defineProperty(parser.parse, 'call', { value: undefined });
+	Object.defineProperty(parser.preprocess, 'call', { value: undefined });
+
+	await format(TEST_JSON, {
+		parser: 'json',
+		plugins: [{ parsers: { json: parser } }, pluginJSON],
+	});
+
+	expect(parser.preprocess.mock.contexts[0]).toBe(parser);
+	expect(parser.parse.mock.contexts[0]).toBe(parser);
+});
+
+test('passes the prior parser to the callback when `shouldSkip` is absent', async () => {
+	const { options, priorParser, resolvedPriorParser } =
+		await createDelegationFixture('parse');
+	delete resolvedPriorParser.shouldSkip;
+
+	await expect(
+		withPriorParserOptions(
+			options,
+			resolvedPriorParser,
+			(_, receiver) => receiver
+		)
+	).resolves.toBe(priorParser);
+});
+
+test.each(['parse', 'preprocess'] as const)(
+	'restores the caller’s options when the prior `%s` getter throws',
+	async (hook) => {
+		const {
+			currentParser,
+			options,
+			plugins,
+			priorParser,
+			priorPlugin,
+			resolvedPriorParser,
+		} = await createDelegationFixture(hook);
+		const error = new Error();
+		const readHook = vi.fn(() => {
+			expect(options.locStart).toBe(priorParser.locStart);
+			expect(options.locEnd).toBe(priorParser.locEnd);
+			expect(options.plugins).toStrictEqual([priorPlugin]);
+
+			throw error;
+		});
+		Object.defineProperty(priorParser, hook, { get: readHook });
+
+		await expect(
+			withPriorParserOptions(
+				options,
+				resolvedPriorParser,
+				() => undefined
+			)
+		).rejects.toBe(error);
+
+		expect(readHook).toHaveBeenCalledTimes(1);
+		expect(options.astFormat).toBe(currentParser.astFormat);
+		expect(options.locStart).toBe(currentParser.locStart);
+		expect(options.locEnd).toBe(currentParser.locEnd);
+		expect(options.plugins).toBe(plugins);
+	}
+);
+
+test('reads `parse` once with the prior parser’s `locStart` in effect', async () => {
+	let sharedOptions: ParserOptions | undefined;
+	const locStart: Parser['locStart'] = (node) =>
+		babelParsers.json.locStart(node);
+	const readParse = vi.fn(() => sharedOptions?.locStart);
+	const parse = vi.fn(babelParsers.json.parse);
+	const parser: Parser = {
+		...babelParsers.json,
+		locStart,
+		get parse() {
+			readParse();
+			return parse;
+		},
+		preprocess(text, options) {
+			sharedOptions = options;
+			return text;
+		},
+	};
+
+	await format(TEST_JSON, {
+		parser: 'json',
+		plugins: [{ parsers: { json: parser } }, pluginJSON],
+	});
+
+	expect(readParse).toHaveBeenCalledTimes(1);
+	expect(readParse).toHaveReturnedWith(locStart);
+	expect(parse).toHaveBeenCalledTimes(1);
+	expect(parse.mock.contexts[0]).toBe(parser);
+});
+
+test('passes the same options as arguments two and three to the prior `parse` hook', async () => {
 	const parse = vi.fn(
 		(
 			text: string,
@@ -1208,7 +1307,7 @@ test('passes the compatibility options argument to prior parsers', async () => {
 		) => babelParsers.json.parse(text, compatibilityOptions ?? options)
 	);
 
-	const legacyPlugin: Plugin = {
+	const customPlugin: Plugin = {
 		parsers: {
 			json: {
 				...babelParsers.json,
@@ -1219,11 +1318,12 @@ test('passes the compatibility options argument to prior parsers', async () => {
 
 	await format(TEST_JSON, {
 		parser: 'json',
-		plugins: [legacyPlugin, pluginJSON],
+		plugins: [customPlugin, pluginJSON],
 	});
 
 	const [, options, compatibilityOptions] = parse.mock.lastCall!;
 
+	expect(options).toHaveProperty('parser', 'json');
 	expect(compatibilityOptions).toBe(options);
 });
 
@@ -2752,7 +2852,19 @@ test.each(['copied', 'inherited'] as const)(
 			'preprocess'
 		);
 
-		expect(parseResult?.parser).toBe(priorParser);
-		expect(preprocessResult?.parser).toBe(priorParser);
+		await expect(
+			withPriorParserOptions(
+				options,
+				parseResult,
+				(_, receiver) => receiver
+			)
+		).resolves.toBe(priorParser);
+		await expect(
+			withPriorParserOptions(
+				options,
+				preprocessResult,
+				(_, receiver) => receiver
+			)
+		).resolves.toBe(priorParser);
 	}
 );

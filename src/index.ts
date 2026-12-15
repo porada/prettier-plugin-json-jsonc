@@ -1,9 +1,12 @@
 import type { Parser, ParserOptions, Plugin, SupportOption } from 'prettier';
-import type { ParserName, PluginOptions } from './types/index.d.ts';
+import type {
+	ParserName,
+	ParseWithCompatibility,
+	PluginOptions,
+} from './types/index.d.ts';
 import { parsers as babelParsers } from 'prettier/plugins/babel';
 import * as pluginEstree from 'prettier/plugins/estree';
 import {
-	callParserWithCompatibility,
 	createPriorParserResolver,
 	markParserAsOwn,
 	withPriorParserOptions,
@@ -33,57 +36,39 @@ function createParser(name: ParserName): Parser {
 		text: string,
 		options: ParserOptions
 	): Promise<unknown> {
-		const resolvedPriorParser = await resolvePriorParser(options, 'parse');
-		const priorParser = resolvedPriorParser?.parser;
+		const prior = await resolvePriorParser(options, 'parse');
 
-		if (
-			resolvedPriorParser &&
-			priorParser &&
-			typeof priorParser.parse === 'function' &&
-			priorParser.parse !== parse
-		) {
-			return withPriorParserOptions(
-				options,
-				resolvedPriorParser,
-				(delegatedOptions) =>
-					callParserWithCompatibility(
-						priorParser,
-						text,
-						delegatedOptions
-					)
-			);
-		}
-
-		return await babelParsers[name].parse(text, options);
+		// `parse` can take options as its second or third argument.
+		return withPriorParserOptions(
+			options,
+			prior,
+			(settings, parser, hook) =>
+				Reflect.apply(hook as ParseWithCompatibility, parser, [
+					text,
+					settings,
+					settings,
+				]),
+			(): unknown => babelParsers[name].parse(text, options)
+		);
 	}
 
 	const preprocess: NonNullable<Parser['preprocess']> = async (
 		text: string,
 		options: ParserOptions
 	) => {
-		const resolvedPriorParser = await resolvePriorParser(
-			options,
-			'preprocess'
-		);
-
-		const priorParser = resolvedPriorParser?.parser;
-		const priorPreprocess = priorParser?.preprocess;
-
-		if (
-			resolvedPriorParser &&
-			priorParser &&
-			typeof priorPreprocess === 'function' &&
-			priorPreprocess !== preprocess
-		) {
-			return withPriorParserOptions(
+		const prior = await resolvePriorParser(options, 'preprocess');
+		return (
+			(await withPriorParserOptions(
 				options,
-				resolvedPriorParser,
-				(delegatedOptions): Promise<string> | string =>
-					priorPreprocess.call(priorParser, text, delegatedOptions)
-			);
-		}
-
-		return text;
+				prior,
+				(settings, parser, hook): Promise<string> | string =>
+					Reflect.apply(
+						hook as NonNullable<Parser['preprocess']>,
+						parser,
+						[text, settings]
+					)
+			)) ?? text
+		);
 	};
 
 	const parser: Parser = {
