@@ -16,7 +16,7 @@ The guarantees cover the text Prettier formats. Ignored nodes, files skipped by 
 
 ### Collection Wrapping
 
-- With the `json` and `jsonc` parsers, [`jsonCollectionWrap: 'collapse'`](../README.md#how-do-expand-and-collapse-affect-json-wrapping) preserves the line breaks Prettier requires for comments. A block comment on its own line before or after an entry can keep the collection and any enclosing collections on several lines. In all three modes, Prettier uses its own wrapping rules for collections with comments but no entries. When `expand` or `collapse` changes the parent’s layout, indentation and any trailing comma can change how much room the child has on the line and whether it wraps. Prettier puts multiple block comments in these collections on separate lines. Prettier 3.8 wraps an array or object containing only one short block comment, while [Prettier 3.9](https://prettier.io/blog/2026/06/27/3.9.0.html#dont-force-empty-array-and-object-with-short-comments-to-break-18617-by-fisker) and later can keep it on one line when it fits.
+- With the `json` and `jsonc` parsers, [`jsonCollectionWrap: 'collapse'`](../README.md#how-do-expand-and-collapse-affect-json-wrapping) preserves the line breaks Prettier requires for comments. A block comment on its own line before or after an entry can keep the collection and any enclosing collections on several lines. In all three modes, collections containing only comments follow Prettier’s wrapping rules. With a single block comment, the collection can stay on one line if it fits. With multiple block comments, Prettier puts each on its own line. When `expand` or `collapse` changes the parent’s layout, indentation and any trailing comma can change how much room the child has on the line and whether it wraps.
 - With `jsonCollectionWrap: 'collapse'`, a change in wrapping on a second whole-file pass with the same options is accepted only if it results from Prettier moving a block comment on the first pass. The comment’s new position can remove the need for a line break, letting the second pass put a wrapped collection on one line or join an entry to the comment’s line. For example, with only this plugin, `parser: 'jsonc'`, and `printWidth: 80`, the following object changes on both passes.
 
     ```text
@@ -67,10 +67,6 @@ When Prettier selects this plugin’s parser, `requirePragma` uses the native `h
 ### Printers
 
 For all three parsers, Prettier selects this plugin’s printer by its [private AST format](#parser-composition), even with `jsonCollectionWrap: 'inherit'`. This bypasses another plugin’s custom `estree` or `estree-json` printer in either plugin order. Prettier takes `defaultOptions` from the plugin that supplies the selected printer, so the other printer provider’s defaults also stop applying.
-
-### TypeScript Compatibility
-
-With Prettier 3.8, TypeScript can report `TS2322` when you assign this plugin to Prettier’s `Plugin` type. The published printer declarations use a newer callback signature. This affects type checking only.
 
 ## Parser Composition
 

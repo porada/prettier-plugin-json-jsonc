@@ -63,9 +63,8 @@ test.each([
 ])(
 	'keeps Prettier’s layout for %s containing only a comment',
 	async (_, input) => {
-		// Use a width that forces both printers to wrap the outer collections.
-		// Prettier 3.8 also wraps the inner collection, but 3.9 and later can
-		// keep it on one line.
+		// At this width, both printers wrap the outer collections, but the
+		// collection containing the comment still fits on one line.
 		const options = { parser: 'jsonc', printWidth: 25 };
 
 		const expectedOutput = await format(input, options);
