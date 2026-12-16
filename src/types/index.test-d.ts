@@ -48,4 +48,7 @@ test('extends Prettier’s `Options`', () => {
 	expectTypeOf<PrettierOptions>()
 		.toHaveProperty('jsonCollectionWrap')
 		.toEqualTypeOf<'collapse' | 'expand' | 'inherit' | undefined>();
+	expectTypeOf<PrettierOptions>()
+		.toHaveProperty('jsonEscapeInvisibleCharacters')
+		.toEqualTypeOf<boolean | undefined>();
 });

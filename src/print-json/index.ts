@@ -4,6 +4,104 @@ import { doc } from 'prettier';
 import { printers as estreePrinters } from 'prettier/plugins/estree';
 
 type JSONContainerType = 'array' | 'object';
+type JSONNode = {
+	key?: { name: string; type: string };
+	type: string;
+	value?: unknown;
+};
+
+// Flag tags spell a numeric region or a subdivision code. Match the syntax in
+// Unicode Technical Standard #51, Annex C, without a list of assigned codes.
+const ALPHABETIC_REGION = /[\u{E0061}-\u{E007A}]{2}/u.source;
+const NUMERIC_REGION = /[\u{E0030}-\u{E0039}]{3}/u.source;
+const REGION = `(?:${ALPHABETIC_REGION}|${NUMERIC_REGION})`;
+const SUBDIVISION_SUFFIX = /[\u{E0030}-\u{E0039}\u{E0061}-\u{E007A}]{1,4}/u
+	.source;
+const FLAG_TAG_SEQUENCE = String.raw`\u{1F3F4}(?:${NUMERIC_REGION}|${REGION}${SUBDIVISION_SUFFIX})\u{E007F}`;
+
+// Match escaped backslashes, line continuations, and flag emoji before
+// individual characters. Keep ordinary spaces, zero-width joiners and
+// non-joiners, and variation selectors.
+const INVISIBLE_CHARACTERS = new RegExp(
+	[
+		/\\\\|\\[\n\r\u2028\u2029]/u.source,
+		FLAG_TAG_SEQUENCE,
+		/\\?((?![ \u200C\u200D\p{Variation_Selector}])[\p{Cc}\p{Default_Ignorable_Code_Point}\p{Z}])/u
+			.source,
+	].join('|'),
+	'gu'
+);
+
+/**
+ * Escapes invisible characters and leaves sequences such as flag emoji intact.
+ */
+function escapeCharacter(token: string, character: string | undefined): string {
+	if (!character) {
+		return token;
+	}
+
+	if (character.codePointAt(0)! < 0x20) {
+		return JSON.stringify(character).slice(1, -1);
+	}
+
+	// Supplementary characters need one JSON escape per UTF-16 code unit.
+	return character
+		.split('')
+		.map(
+			(unit) => `\\u${unit.codePointAt(0)!.toString(16).padStart(4, '0')}`
+		)
+		.join('');
+}
+
+/**
+ * Escapes invisible characters in identifier keys that Prettier quotes without
+ * calling the key’s printer.
+ */
+function escapeIdentifierKey(printed: Doc, name: string): Doc {
+	const quoted = JSON.stringify(name);
+	const escaped = quoted.replaceAll(INVISIBLE_CHARACTERS, escapeCharacter);
+
+	if (quoted === escaped) {
+		return printed;
+	}
+
+	function replaceKey(contents: Doc): Doc {
+		// Both the ESTree group and the manifest array start with the key.
+		const [key, ...rest] = contents as [Doc, ...Doc[]];
+
+		return [
+			doc.utils.mapDoc(key, (part) => (part === quoted ? escaped : part)),
+			...rest,
+		];
+	}
+
+	return Array.isArray(printed)
+		? replaceKey(printed)
+		: mapNativeContainerGroup(printed, (group) => ({
+				...group,
+				contents: replaceKey(group.contents),
+			}));
+}
+
+/**
+ * Reassembles literals the ESTree printer splits at line breaks. The manifest
+ * printer already returns a single string.
+ */
+function getPrintedString(printed: Doc): string {
+	if (typeof printed === 'string') {
+		return printed;
+	}
+
+	const parts = printed as Doc[];
+
+	if (parts.length === 1 && typeof parts[0] === 'string') {
+		return parts[0];
+	}
+
+	return parts
+		.map((part) => (typeof part === 'string' ? part : '\n'))
+		.join('');
+}
 
 /**
  * Identifies arrays with items and objects with properties. Empty collections
@@ -231,13 +329,52 @@ function applyJSONCollectionWrapping(
 }
 
 /**
- * Prints with Prettier before applying the selected wrapping mode.
+ * Formats strings before Prettier measures collections. Applies the selected
+ * wrapping mode only to `json` and `jsonc`.
  */
-const printJSON: Printer['print'] = (path, options, print, args) => {
-	const { jsonCollectionWrap = 'inherit' } = options as PluginOptions;
-	const printed = estreePrinters.estree.print(path, options, print, args);
+const printJSON: Printer<JSONNode>['print'] = (path, options, print, args) => {
+	const manifest = options.parser === 'json-stringify';
+	const printer = manifest
+		? estreePrinters['estree-json']
+		: estreePrinters.estree;
+	const printed = printer.print(path, options, print, args);
+	const { node } = path;
+	const settings = options as PluginOptions;
 
-	return applyJSONCollectionWrapping(printed, path.node, jsonCollectionWrap);
+	if (
+		node.key?.type === 'Identifier' &&
+		settings.jsonEscapeInvisibleCharacters !== false
+	) {
+		return escapeIdentifierKey(printed, node.key.name);
+	}
+
+	if (
+		node.type === 'TemplateElement' ||
+		((node.type === 'Literal' || node.type === 'StringLiteral') &&
+			typeof node.value === 'string')
+	) {
+		if (settings.jsonEscapeInvisibleCharacters === false) {
+			return printed;
+		}
+
+		const literal = getPrintedString(printed);
+		const escaped = literal.replaceAll(
+			INVISIBLE_CHARACTERS,
+			escapeCharacter
+		);
+
+		return escaped === literal
+			? printed
+			: doc.utils.replaceEndOfLine(escaped);
+	}
+
+	return manifest
+		? printed
+		: applyJSONCollectionWrapping(
+				printed,
+				node,
+				settings.jsonCollectionWrap ?? 'inherit'
+			);
 };
 
 export default printJSON;

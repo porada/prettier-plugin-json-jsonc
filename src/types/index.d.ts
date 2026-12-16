@@ -10,6 +10,13 @@ export interface PluginOptions {
 	 * @default 'inherit'
 	 */
 	jsonCollectionWrap?: 'collapse' | 'expand' | 'inherit' | undefined;
+	/**
+	 * Escape invisible characters in keys and string values, including
+	 * non-breaking spaces and zero-width spaces.
+	 *
+	 * @default true
+	 */
+	jsonEscapeInvisibleCharacters?: boolean | undefined;
 }
 
 declare module 'prettier' {

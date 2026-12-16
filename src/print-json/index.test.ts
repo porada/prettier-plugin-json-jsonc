@@ -94,6 +94,116 @@ test('keeps truly empty arrays and objects compact', async () => {
 	`);
 });
 
+test('escapes control characters with their shortest JSON escapes', async () => {
+	const input = '"foo\u0000\b\t\f\u001F\u007F\u0085bar"';
+	const options = { parser: 'json', plugins: [plugin] };
+	const output = await format(input, options);
+
+	expect(output).toBe('"foo\\u0000\\b\\t\\f\\u001f\\u007f\\u0085bar"\n');
+	await expect(format(output, options)).resolves.toBe(output);
+});
+
+test('escapes separators and invisible formatting characters without changing data', async () => {
+	const input = '"foo\u00AD\u200B\u2028\u2029\u202E\u2060\u2063\uFEFFbar"';
+	const options = { parser: 'json', plugins: [plugin] };
+	const output = await format(input, options);
+
+	expect(output).toBe(
+		'"foo\\u00ad\\u200b\\u2028\\u2029\\u202e\\u2060\\u2063\\ufeffbar"\n'
+	);
+	await expect(format(output, options)).resolves.toBe(output);
+	expect(JSON.parse(output)).toBe(JSON.parse(input));
+});
+
+test('escapes invisible controls in both the BMP and supplementary planes', async () => {
+	const input = '"foo\u206A\u206F\u{E0001}\u{E007F}bar"';
+	const options = { parser: 'json', plugins: [plugin] };
+	const output = await format(input, options);
+
+	expect(output).toBe('"foo\\u206a\\u206f\\udb40\\udc01\\udb40\\udc7fbar"\n');
+	await expect(format(output, options)).resolves.toBe(output);
+	expect(JSON.parse(output)).toBe(JSON.parse(input));
+});
+
+test('distinguishes identity escapes from backslashes and line continuations', async () => {
+	const input = '"foo\\\u00A0bar\\\u200Bbaz\\\\\u200B\\\u2028qux\\\u2029"';
+	const options = { parser: 'json', plugins: [plugin] };
+	const output = await format(input, options);
+
+	expect(output).toBe(
+		'"foo\\u00a0bar\\u200bbaz\\\\\\u200b\\\u2028qux\\\u2029"\n'
+	);
+	await expect(format(output, options)).resolves.toBe(output);
+});
+
+test('escapes Hangul fillers in keys and values', async () => {
+	const input = '{"foo\u3164":"bar\uFFA0"}';
+	const options = { parser: 'json', plugins: [plugin] };
+	const output = await format(input, options);
+
+	expect(output).toBe('{ "foo\\u3164": "bar\\uffa0" }\n');
+	await expect(format(output, options)).resolves.toBe(output);
+	expect(JSON.parse(output)).toStrictEqual(JSON.parse(input));
+});
+
+test('preserves visible Arabic signs and flag emoji', async () => {
+	const input =
+		'"\u0600\u06DD \u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}"\n';
+
+	await expect(
+		format(input, { parser: 'json', plugins: [plugin] })
+	).resolves.toBe(input);
+});
+
+test('preserves subdivision flag tags with a numeric region prefix', async () => {
+	const input = '"\u{1F3F4}\u{E0034}\u{E0031}\u{E0039}\u{E0061}\u{E007F}"\n';
+
+	await expect(
+		format(input, { parser: 'json', plugins: [plugin] })
+	).resolves.toBe(input);
+});
+
+test('escapes stray tags after a black flag', async () => {
+	const input = '"\u{1F3F4}\u{E0020}\u{E007F}"';
+	const options = { parser: 'json', plugins: [plugin] };
+	const output = await format(input, options);
+
+	expect(output).toBe('"\u{1F3F4}\\udb40\\udc20\\udb40\\udc7f"\n');
+	await expect(format(output, options)).resolves.toBe(output);
+	expect(JSON.parse(output)).toBe(JSON.parse(input));
+});
+
+test('escapes the combining grapheme joiner and Khmer inherent vowels', async () => {
+	const input = '{"foo\u034F":"bar\u17B4\u17B5"}';
+	const options = { parser: 'json', plugins: [plugin] };
+	const output = await format(input, options);
+
+	expect(output).toBe('{ "foo\\u034f": "bar\\u17b4\\u17b5" }\n');
+	await expect(format(output, options)).resolves.toBe(output);
+	expect(JSON.parse(output)).toStrictEqual(JSON.parse(input));
+});
+
+test('preserves joiners, non-joiners, variation selectors, and combining accents', async () => {
+	const input = '"👩\u200D💻 \u200C ❤\uFE0F e\u0301"\n';
+
+	await expect(
+		format(input, { parser: 'json', plugins: [plugin] })
+	).resolves.toBe(input);
+});
+
+test('measures the printed strings when collapsing arrays', async () => {
+	const options = {
+		jsonCollectionWrap: 'collapse' as const,
+		parser: 'json',
+		plugins: [plugin],
+		printWidth: 14,
+	};
+
+	await expect(format('["foo\u200B","bar"]', options)).resolves.toBe(
+		'[\n  "foo\\u200b",\n  "bar"\n]\n'
+	);
+});
+
 test('collapses arrays and objects that fit on one line', async () => {
 	const output = await format(
 		'{\n"foo":[{"bar":1,"baz":2},{"qux":3,"quux":4}],\n"corge":{\n"grault":5\n}\n}',

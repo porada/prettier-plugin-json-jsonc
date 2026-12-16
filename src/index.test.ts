@@ -17,6 +17,7 @@ test('exposes correct public API', () => {
 
 	expect(pluginJSON.options).toHaveProperty('bracketSpacing');
 	expect(pluginJSON.options).toHaveProperty('jsonCollectionWrap');
+	expect(pluginJSON.options).toHaveProperty('jsonEscapeInvisibleCharacters');
 	expect(pluginJSON.options).toHaveProperty('objectWrap');
 	expect(pluginJSON.options).toHaveProperty('trailingComma');
 	expect(pluginJSON.parsers).toHaveProperty('json');
@@ -34,6 +35,9 @@ test('exposes correct public API', () => {
 	expectTypeOf(
 		pluginJSON.options.jsonCollectionWrap
 	).toExtend<SupportOption>();
+	expectTypeOf(
+		pluginJSON.options.jsonEscapeInvisibleCharacters
+	).toExtend<SupportOption>();
 	expectTypeOf(pluginJSON.options.objectWrap).toExtend<SupportOption>();
 	expectTypeOf(pluginJSON.options.trailingComma).toExtend<SupportOption>();
 	expectTypeOf(pluginJSON.parsers.json).toExtend<Parser>();
@@ -48,6 +52,7 @@ test('exposes correct public API', () => {
 
 	expectTypeOf<PluginOptions>().toEqualTypeOf<{
 		jsonCollectionWrap?: 'collapse' | 'expand' | 'inherit' | undefined;
+		jsonEscapeInvisibleCharacters?: boolean | undefined;
 	}>();
 });
 
@@ -134,7 +139,7 @@ describe.each(TESTS)('%s', (_, parser, input) => {
 	}
 
 	test('respects `cursorOffset`', async () => {
-		const input = '{"before":[1],"target":"foo|bar","after":[2]}\n';
+		const input = '{"before":[1],"target":"foo\u200Bba|r","after":[2]}\n';
 		const cursorOffset = input.indexOf('|');
 
 		const { cursorOffset: formattedCursorOffset, formatted } =
@@ -144,7 +149,7 @@ describe.each(TESTS)('%s', (_, parser, input) => {
 				plugins: [pluginJSON],
 			});
 
-		expect(formatted).not.toBe(input);
+		expect(formatted).toContain('"foo\\u200bba|r"');
 		expect(formatted[formattedCursorOffset]).toBe('|');
 		expect(formattedCursorOffset).toBe(formatted.indexOf('|'));
 	});
@@ -188,12 +193,12 @@ describe.each(TESTS)('%s', (_, parser, input) => {
 
 	if (parser !== 'json-stringify') {
 		test('respects `rangeStart` and `rangeEnd`', async () => {
-			const selectedInput = '{"foo":[1,2],"bar":{"baz":3}}';
+			const selectedInput = '{"foo":[1,2],"bar":{"baz":"qux\u00A0"}}';
 			const input = `{
-"outsideBefore" : [ 0 ,1 ],
+"outsideBefore" : [ " foo " ,1 ],
 "selected" :
 ${selectedInput},
-"outsideAfter" : { "qux" : [ 4 ,5 ] }
+"outsideAfter" : { "qux" : [ "bar\u200B" ,5 ] }
 }
 `;
 			const rangeStart = input.indexOf(selectedInput);
@@ -213,6 +218,7 @@ ${selectedInput},
 			});
 			const output = await format(input, options);
 
+			expect(selectedOutput).toContain('"qux\\u00a0"');
 			expect(output).toBe(
 				`${unchangedPrefix}${selectedOutput.trimEnd()}${unchangedSuffix}`
 			);
@@ -345,6 +351,67 @@ ${selectedInput},
 		await expect(
 			format(input, { parser, plugins: [pluginJSON] })
 		).resolves.toBe(outputs.inherit);
+	});
+
+	test('supports `jsonEscapeInvisibleCharacters`', async () => {
+		const input = '{"foo\u200B":"bar\u00A0baz"}';
+		const options = { parser, plugins: [pluginJSON] };
+		const disabled = { ...options, jsonEscapeInvisibleCharacters: false };
+		const expectedOutput = await format('{"foo\\u200b":"bar\\u00a0baz"}', {
+			parser,
+		});
+		const expectedDisabled = await format('{"foo\u200B":"bar\u00A0baz"}', {
+			parser,
+		});
+
+		const output = await format(input, options);
+		const outputDisabled = await format(input, disabled);
+
+		expect(output).toBe(expectedOutput);
+		await expect(format(output, options)).resolves.toBe(output);
+		expect(outputDisabled).toBe(expectedDisabled);
+		await expect(format(outputDisabled, disabled)).resolves.toBe(
+			outputDisabled
+		);
+	});
+
+	test('escapes invisible characters in template literals on the first pass', async () => {
+		const input = '`foo\nbar\u200Bbaz`';
+		const options = { parser, plugins: [pluginJSON] };
+		const output = await format(input, options);
+
+		expect(output).toBe(
+			parser === 'json-stringify'
+				? '"foo\\nbar\\u200bbaz"\n'
+				: '`foo\\nbar\\u200bbaz`\n'
+		);
+		await expect(format(output, options)).resolves.toBe(output);
+	});
+
+	test('escapes invisible characters in unquoted keys on the first pass', async () => {
+		const input = '{foo\u3164: 1, bar: 2}';
+		const options = { parser, plugins: [pluginJSON] };
+		const plain = await format(input, { parser });
+		const expectedOutput = await format('{"foo\\u3164": 1, "bar": 2}', {
+			parser,
+		});
+		const output = await format(input, options);
+
+		expect(output).toBe(expectedOutput);
+		await expect(format(output, options)).resolves.toBe(output);
+		await expect(
+			format(input, { ...options, jsonEscapeInvisibleCharacters: false })
+		).resolves.toBe(plain);
+	});
+
+	test('formats a root string in Node and standalone with only this plugin', async () => {
+		const input = '"foo\u2009bar"';
+		const options = { parser, plugins: [pluginJSON] };
+		const output = await format(input, options);
+
+		expect(output).toBe('"foo\\u2009bar"\n');
+		await expect(format(output, options)).resolves.toBe(output);
+		await expect(standaloneFormat(input, options)).resolves.toBe(output);
 	});
 
 	if (parser !== 'json-stringify') {
@@ -623,6 +690,19 @@ ${selectedInput},
 	});
 
 	if (parser === 'jsonc') {
+		test('leaves invisible characters in comments and ignored strings intact', async () => {
+			const input =
+				'[\n// prettier-ignore\n"foo\u200B",\n/* \u00A0 */ "bar\u200B"\n]';
+			const options = { parser, plugins: [pluginJSON] };
+			const expectedOutput = await format(input, { parser });
+			const output = await format(input, options);
+
+			expect(output).toBe(
+				expectedOutput.replace('"bar\u200B"', '"bar\\u200b"')
+			);
+			await expect(format(output, options)).resolves.toBe(output);
+		});
+
 		test('keeps a property after a `prettier-ignore` comment unformatted', async () => {
 			const input = `{
 				// prettier-ignore

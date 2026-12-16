@@ -8,7 +8,7 @@ In standalone, only JavaScript runtimes that provide `Object.hasOwn` are support
 
 In Node and standalone, the formatting guarantees apply when Prettier selects this plugin’s `json`, `jsonc`, or `json-stringify` parser. This plugin must be last among the plugins that register the selected parser name. Plugins that do not register that name can appear later in the plugin list. [Listing this plugin last](../README.md#usage) always satisfies this ordering condition.
 
-This plugin delegates only `parse` and `preprocess` to earlier parsers registered under the selected name. An earlier parser can supply `locStart` and `locEnd` for locating nodes during delegation and after a successful parse. It may also define other hooks, including `hasPragma` and `hasIgnorePragma`. Each such parser declares either Prettier’s native `astFormat` or this plugin’s `astFormat` for that name. Its hooks leave `options.plugins`, `options.parser`, and `options.astFormat` unchanged. Earlier plugins do not copy, inherit from, wrap, re-register, or call parsers or printers obtained from this plugin’s exports. The plugin list can include the same instance of this plugin more than once or a second installed copy of the same version, provided the ordering and other setup conditions hold. Prettier’s own plugins can participate in this setup, including its ESTree plugin, which supplies the same native manifest printer object this plugin exports.
+This plugin delegates only `parse` and `preprocess` to earlier parsers registered under the selected name. An earlier parser can supply `locStart` and `locEnd` for locating nodes during delegation and after a successful parse. It may also define other hooks, including `hasPragma` and `hasIgnorePragma`. Each such parser declares either Prettier’s native `astFormat` or this plugin’s `astFormat` for that name. Its hooks leave `options.plugins`, `options.parser`, and `options.astFormat` unchanged. Earlier plugins do not copy, inherit from, wrap, re-register, or call parsers or printers obtained from this plugin’s exports. The plugin list can include the same instance of this plugin more than once or a second installed copy of the same version, provided the ordering and other setup conditions hold. Prettier’s own plugins can participate in this setup, including its ESTree plugin.
 
 The guarantees cover the text Prettier formats. Ignored nodes, files skipped by pragma options, and text outside the range Prettier formats follow Prettier’s behavior. See [Collection Wrapping](#collection-wrapping) for the effect of formatting a range twice.
 
@@ -52,13 +52,17 @@ The guarantees cover the text Prettier formats. Ignored nodes, files skipped by 
 
     Plain Prettier, `inherit`, and `collapse` print `[[1]]` on both passes. With `expand`, setting `rangeEnd: 8` on the second pass reselects the inner array and reproduces the first output.
 
+### Cursor Positions
+
+Prettier maps the cursor by comparing the original and printed text. With `jsonEscapeInvisibleCharacters` enabled, a cursor immediately after a character can land before its escape, such as `\u00a0` for a non-breaking space.
+
 ### Nesting Depth
 
-Deeply nested arrays and objects can exhaust the JavaScript call stack with `json` or `jsonc` in Node and standalone. In every `jsonCollectionWrap` mode, this plugin’s wrapper around Prettier’s native printer adds a call at each nesting level. Formatting can therefore throw `RangeError: Maximum call stack size exceeded` at a shallower depth than plain Prettier, which can throw the same error. With `expand`, the plugin also traverses each array’s printed contents recursively, which can lower the limit further for nested arrays. The depth depends on the runtime, its stack size, and how much the process has warmed up. The `json-stringify` parser keeps [Prettier’s native printer behavior](#printers).
+Deeply nested arrays and objects can exhaust the JavaScript call stack with all three parsers in Node and standalone. In every `jsonCollectionWrap` mode, this plugin’s wrapper around Prettier’s native printer adds a call at each nesting level. Formatting can therefore throw `RangeError: Maximum call stack size exceeded` at a shallower depth than plain Prettier, which can throw the same error. With `expand` and the `json` or `jsonc` parser, the plugin also traverses each array’s printed contents recursively, which can lower the limit further for nested arrays. The depth depends on the runtime, its stack size, and how much the process has warmed up.
 
 ### Option Definitions
 
-This plugin defines `jsonCollectionWrap` and exports Prettier’s definitions of `bracketSpacing`, `objectWrap`, and `trailingComma` for standalone JSON formatting. For each option, the last plugin to define it determines its default and accepted values across languages. A later plugin can replace a definition without registering a JSON parser. Adding this plugin can change JavaScript formatting or cause Prettier to reject a value an earlier plugin would accept.
+In addition to its [own options](../README.md#options), this plugin exports Prettier’s definitions of `bracketSpacing`, `objectWrap`, and `trailingComma` for standalone JSON formatting. For each option, the last plugin to define it determines its default and accepted values across languages. A later plugin can replace a definition without registering a JSON parser. Adding this plugin can change JavaScript formatting or cause Prettier to reject a value an earlier plugin would accept.
 
 ### Parser Hooks
 
@@ -70,6 +74,6 @@ For all three parsers, Prettier selects this plugin’s printer by its [private 
 
 ## Parser Composition
 
-The `json` and `jsonc` parsers use a private AST format so the plugin can adjust collection wrapping without replacing the ESTree printer for other languages. The `json-stringify` parser uses `prettier-plugin-json-jsonc.estree-json` so Prettier’s native printer handles [manifest formatting](../README.md#does-this-plugin-work-with-files-like-packagejson-and-composerjson) even when another plugin provides a custom `estree-json` printer. An unrelated parser using `estree-json` keeps the printer Prettier would otherwise select.
+All three parsers escape invisible characters before Prettier measures each collection. The `json` and `jsonc` parsers share a private AST format so the plugin can also adjust collection wrapping without replacing the ESTree printer for other languages. The `json-stringify` parser uses `prettier-plugin-json-jsonc.estree-json` so Prettier controls [manifest layout](../README.md#does-this-plugin-work-with-files-like-packagejson-and-composerjson) even when another plugin provides a custom `estree-json` printer. An unrelated parser using `estree-json` keeps the printer Prettier would otherwise select.
 
 An earlier parser must declare the same `astFormat` as either this plugin’s parser or Prettier’s built-in parser for the same name. A different AST format raises an incompatibility error before this plugin delegates to the earlier parser.

@@ -97,7 +97,7 @@ export const parsers = {
 } satisfies NonNullable<Plugin['parsers']>;
 
 /**
- * The private AST format gives `json-stringify` its native printer even in
+ * The private AST format gives `json-stringify` its native layout even in
  * standalone mode without the ESTree plugin. Other parsers that use
  * `estree-json` keep the printer Prettier selects for them.
  */
@@ -106,7 +106,10 @@ export const printers = {
 		...estreePrinters.estree,
 		print: printJSON,
 	},
-	[PLUGIN_ESTREE_JSON_FORMAT]: estreePrinters['estree-json'],
+	[PLUGIN_ESTREE_JSON_FORMAT]: {
+		...estreePrinters['estree-json'],
+		print: printJSON,
+	},
 } satisfies NonNullable<Plugin['printers']>;
 
 export const options = {
@@ -133,6 +136,14 @@ export const options = {
 				value: 'inherit',
 			},
 		],
+	},
+	jsonEscapeInvisibleCharacters: {
+		category: 'JSON',
+		description: 'Escape invisible characters in keys and string values.',
+		oppositeDescription:
+			'Leave invisible characters in keys and string values unescaped.',
+		type: 'boolean',
+		default: true,
 	},
 	objectWrap: estreeOptions.objectWrap,
 	trailingComma: estreeOptions.trailingComma,
