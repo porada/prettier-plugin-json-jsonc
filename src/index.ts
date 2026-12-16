@@ -145,6 +145,14 @@ export const options = {
 		type: 'boolean',
 		default: true,
 	},
+	jsonTrimValues: {
+		category: 'JSON',
+		description: 'Trim leading and trailing spaces from string values.',
+		oppositeDescription:
+			'Preserve leading and trailing spaces in string values.',
+		type: 'boolean',
+		default: true,
+	},
 	objectWrap: estreeOptions.objectWrap,
 	trailingComma: estreeOptions.trailingComma,
 } satisfies NonNullable<Plugin['options']>;

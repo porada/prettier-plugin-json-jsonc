@@ -191,7 +191,51 @@ test('preserves joiners, non-joiners, variation selectors, and combining accents
 	).resolves.toBe(input);
 });
 
-test('measures the printed strings when collapsing arrays', async () => {
+test('trims literal spaces around escapes and preserves escaped backslashes', async () => {
+	const input =
+		'[" \\nfoo\\n ", " \\u0020bar\\u0020 ", " \\\\u200B ", " baz\\\\  "]';
+	const options = { parser: 'json', plugins: [plugin] };
+	const output = await format(input, options);
+
+	expect(output).toBe(
+		'["\\nfoo\\n", "\\u0020bar\\u0020", "\\\\u200B", "baz\\\\"]\n'
+	);
+	await expect(format(output, options)).resolves.toBe(output);
+});
+
+test('preserves line continuations beside literal and escaped spaces', async () => {
+	const input = '"  \\\n foo\\u0020\\\n"';
+	const options = { parser: 'json', plugins: [plugin] };
+	const output = await format(input, options);
+
+	expect(output).toBe('"\\\nfoo\\u0020\\\n"\n');
+	await expect(format(output, options)).resolves.toBe(output);
+});
+
+test('keeps spaces in whitespace-only values while escaping invisible characters', async () => {
+	const input =
+		'["", " ", "   ", " \\t ", " \\u0020 ", " \u00A0 ", " \u0085 ", " \uFEFF "]';
+	const options = { parser: 'json', plugins: [plugin] };
+	const output = await format(input, options);
+
+	expect(output).toBe(
+		'["", " ", "   ", " \\t ", " \\u0020 ", " \\u00a0 ", " \\u0085 ", " \\ufeff "]\n'
+	);
+	await expect(format(output, options)).resolves.toBe(output);
+	expect(JSON.parse(output)).toStrictEqual(JSON.parse(input));
+});
+
+test('trims spaces around U+200B but preserves them around U+FEFF', async () => {
+	const input = '[" \u200B ", " \uFEFF "]';
+	const options = { parser: 'json', plugins: [plugin] };
+	const output = await format(input, options);
+
+	expect(output).toBe('["\\u200b", " \\ufeff "]\n');
+	await expect(format(output, options)).resolves.toBe(output);
+	expect(JSON.parse(output)).toStrictEqual(['\u200B', ' \uFEFF ']);
+});
+
+test('uses the width after trimming and escaping to decide whether an array fits', async () => {
 	const options = {
 		jsonCollectionWrap: 'collapse' as const,
 		parser: 'json',
@@ -199,6 +243,9 @@ test('measures the printed strings when collapsing arrays', async () => {
 		printWidth: 14,
 	};
 
+	await expect(format('[" foo  "," bar "]', options)).resolves.toBe(
+		'["foo", "bar"]\n'
+	);
 	await expect(format('["foo\u200B","bar"]', options)).resolves.toBe(
 		'[\n  "foo\\u200b",\n  "bar"\n]\n'
 	);

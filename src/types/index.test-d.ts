@@ -51,4 +51,7 @@ test('extends Prettier’s `Options`', () => {
 	expectTypeOf<PrettierOptions>()
 		.toHaveProperty('jsonEscapeInvisibleCharacters')
 		.toEqualTypeOf<boolean | undefined>();
+	expectTypeOf<PrettierOptions>()
+		.toHaveProperty('jsonTrimValues')
+		.toEqualTypeOf<boolean | undefined>();
 });

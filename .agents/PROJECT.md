@@ -10,7 +10,7 @@ In Node and standalone, the formatting guarantees apply when Prettier selects th
 
 This plugin delegates only `parse` and `preprocess` to earlier parsers registered under the selected name. An earlier parser can supply `locStart` and `locEnd` for locating nodes during delegation and after a successful parse. It may also define other hooks, including `hasPragma` and `hasIgnorePragma`. Each such parser declares either Prettier’s native `astFormat` or this plugin’s `astFormat` for that name. Its hooks leave `options.plugins`, `options.parser`, and `options.astFormat` unchanged. Earlier plugins do not copy, inherit from, wrap, re-register, or call parsers or printers obtained from this plugin’s exports. The plugin list can include the same instance of this plugin more than once or a second installed copy of the same version, provided the ordering and other setup conditions hold. Prettier’s own plugins can participate in this setup, including its ESTree plugin.
 
-The guarantees cover the text Prettier formats. Ignored nodes, files skipped by pragma options, and text outside the range Prettier formats follow Prettier’s behavior. See [Collection Wrapping](#collection-wrapping) for the effect of formatting a range twice.
+The guarantees cover the text Prettier formats. Ignored nodes, files skipped by pragma options, and text outside the range Prettier formats follow Prettier’s behavior. See [Range Formatting](#range-formatting) for the effect of formatting a range twice.
 
 ## Accepted Limitations
 
@@ -38,20 +38,6 @@ The guarantees cover the text Prettier formats. Ignored nodes, files skipped by 
 
     The second pass prints `{ "a": 1, /* x */ /* y */ "b": 2 }`. Plain Prettier produces the same two outputs with `objectWrap: 'collapse'` and keeps the object wrapped with the default `objectWrap: 'preserve'`. For the array `[1,\n/* x */\n\n2]` (where `\n` denotes a line break), plain Prettier moves `/* x */` before the comma on the second pass and preserves the blank line. The plugin’s `collapse` mode prints `[1 /* x */, 2]`.
 
-- After the first pass changes the text, the same `rangeStart` and `rangeEnd` can select a different collection on the second pass. Applying the same wrapping options to that collection can change the output again.
-
-    With `jsonCollectionWrap: 'collapse'`, a previously wrapped collection can fit on one line on the second pass. For `{"key":{"aaa":1,"bbb":2,"ccc":3}}` at `printWidth: 36`, offsets 10 and 33 select the whole object on the first pass and only the nested object on the second. Prettier then measures the nested object from the line’s indentation, excluding `"key":` from its width. Plain Prettier and `inherit` keep that object wrapped with the default `objectWrap: 'preserve'`. A numeric array can show the same difference when plain Prettier and `inherit` preserve a blank line between its items. On other inputs, plain Prettier itself can make the same two-pass change to a string array or a numeric array without blank lines.
-
-    With only this plugin, `parser: 'json'`, `jsonCollectionWrap: 'expand'`, `rangeStart: 1`, and `rangeEnd: 9`, the first pass expands only the inner array in the example below. The same range then reaches the outer closing bracket, so the second pass expands the outer array too. The quoted strings show line breaks as `\n`.
-
-    ```text
-    Input        "[[  1   ]]"
-    First pass   "[[\n  1\n]]"
-    Second pass  "[\n  [\n    1\n  ]\n]"
-    ```
-
-    Plain Prettier, `inherit`, and `collapse` print `[[1]]` on both passes. With `expand`, setting `rangeEnd: 8` on the second pass reselects the inner array and reproduces the first output.
-
 ### Cursor Positions
 
 Prettier maps the cursor by comparing the original and printed text. With `jsonEscapeInvisibleCharacters` enabled, a cursor immediately after a character can land before its escape, such as `\u00a0` for a non-breaking space.
@@ -72,8 +58,24 @@ When Prettier selects this plugin’s parser, `requirePragma` uses the native `h
 
 For all three parsers, Prettier selects this plugin’s printer by its [private AST format](#parser-composition), even with `jsonCollectionWrap: 'inherit'`. This bypasses another plugin’s custom `estree` or `estree-json` printer in either plugin order. Prettier takes `defaultOptions` from the plugin that supplies the selected printer, so the other printer provider’s defaults also stop applying.
 
+### Range Formatting
+
+Wrapping collections, escaping characters, and trimming values can change the length of the formatted text. If the same `rangeStart` and `rangeEnd` select different text on the second pass, Prettier can format a different string or collection and change the output again.
+
+- With only this plugin, `parser: 'json'`, `rangeStart: 7`, and `rangeEnd: 16`, the first pass trims only the first value in `{"foo":"  bar  ","baz":" qux "}`. The same range now reaches the next key, so the second pass formats the whole object and trims the second value. Setting `rangeEnd: 12` on the second pass reselects `"bar"` and leaves the output unchanged.
+- With `jsonCollectionWrap: 'collapse'`, a previously wrapped collection can fit on one line on the second pass. For `{"key":{"aaa":1,"bbb":2,"ccc":3}}` at `printWidth: 36`, offsets 10 and 33 select the whole object on the first pass and only the nested object on the second. Prettier then measures the nested object from the line’s indentation, excluding `"key":` from its width. Plain Prettier and `inherit` keep that object wrapped with the default `objectWrap: 'preserve'`. A numeric array can show the same difference when plain Prettier and `inherit` preserve a blank line between its items. On other inputs, plain Prettier itself can make the same two-pass change to a string array or a numeric array without blank lines.
+- With only this plugin, `parser: 'json'`, `jsonCollectionWrap: 'expand'`, `rangeStart: 1`, and `rangeEnd: 9`, the first pass expands only the inner array in the example below. The same range then reaches the outer closing bracket, so the second pass expands the outer array too. The quoted strings show line breaks as `\n`.
+
+    ```text
+    Input        "[[  1   ]]"
+    First pass   "[[\n  1\n]]"
+    Second pass  "[\n  [\n    1\n  ]\n]"
+    ```
+
+    Plain Prettier, `inherit`, and `collapse` print `[[1]]` on both passes. With `expand`, setting `rangeEnd: 8` on the second pass reselects the inner array and reproduces the first output.
+
 ## Parser Composition
 
-All three parsers escape invisible characters before Prettier measures each collection. The `json` and `jsonc` parsers share a private AST format so the plugin can also adjust collection wrapping without replacing the ESTree printer for other languages. The `json-stringify` parser uses `prettier-plugin-json-jsonc.estree-json` so Prettier controls [manifest layout](../README.md#does-this-plugin-work-with-files-like-packagejson-and-composerjson) even when another plugin provides a custom `estree-json` printer. An unrelated parser using `estree-json` keeps the printer Prettier would otherwise select.
+All three parsers apply the string options before Prettier measures each collection. The `json` and `jsonc` parsers share a private AST format so the plugin can also adjust collection wrapping without replacing the ESTree printer for other languages. The `json-stringify` parser uses `prettier-plugin-json-jsonc.estree-json` so Prettier controls [manifest layout](../README.md#does-this-plugin-work-with-files-like-packagejson-and-composerjson) even when another plugin provides a custom `estree-json` printer. An unrelated parser using `estree-json` keeps the printer Prettier would otherwise select.
 
 An earlier parser must declare the same `astFormat` as either this plugin’s parser or Prettier’s built-in parser for the same name. A different AST format raises an incompatibility error before this plugin delegates to the earlier parser.

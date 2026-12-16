@@ -113,6 +113,13 @@ interface PluginOptions {
      * @default true
      */
     jsonEscapeInvisibleCharacters?: boolean | undefined;
+    /**
+     * Trim leading and trailing spaces from string values. Preserves escaped
+     * spaces and whitespace-only strings.
+     *
+     * @default true
+     */
+    jsonTrimValues?: boolean | undefined;
 }
 ```
 

@@ -104,6 +104,60 @@ function getPrintedString(printed: Doc): string {
 }
 
 /**
+ * Trims literal spaces from both ends unless the decoded string contains only
+ * whitespace. Escaped spaces stay intact.
+ */
+function trimValue(literal: string, node: JSONNode, manifest: boolean): string {
+	const template =
+		node.type === 'TemplateElement'
+			? (node.value as { cooked: string; raw: string })
+			: undefined;
+	const value = template?.cooked ?? (node.value as string);
+
+	if (
+		!(value.startsWith(' ') || value.endsWith(' ')) ||
+		!/[^\p{White_Space}\uFEFF]/u.test(value)
+	) {
+		return literal;
+	}
+
+	const raw = template?.raw ?? literal.slice(1, -1);
+
+	// Escapes count as content, even when they spell a space. A backslash
+	// followed by a line break contributes nothing to the decoded value.
+	let start: number | undefined;
+	let end = 0;
+
+	for (const match of raw.matchAll(/\\[\n\r\u2028\u2029]|(\\.|[^ \\]+)/gsu)) {
+		if (match[1]) {
+			start ??= match.index;
+			end = match.index + match[0].length;
+		}
+	}
+
+	const leading = raw.slice(0, start);
+	const trailing = raw.slice(end);
+
+	if (template && manifest) {
+		// The manifest printer decodes templates. Re-escape spaces exposed at
+		// the edges so a second pass preserves them.
+		const left = leading.replaceAll(/[^ ]/gu, '').length;
+		const right = trailing.replaceAll(/[^ ]/gu, '').length;
+
+		return JSON.stringify(value.slice(left, value.length - right))
+			.replace(/^" /u, String.raw`"\u0020`)
+			.replace(/ "$/u, String.raw`\u0020"`);
+	}
+
+	const body =
+		leading.replaceAll(' ', '') +
+		raw.slice(start, end) +
+		trailing.replaceAll(' ', '');
+
+	return template ? body : literal[0] + body + literal.at(-1);
+}
+
+/**
  * Identifies arrays with items and objects with properties. Empty collections
  * and those containing only comments follow Prettier’s wrapping rules.
  */
@@ -353,19 +407,19 @@ const printJSON: Printer<JSONNode>['print'] = (path, options, print, args) => {
 		((node.type === 'Literal' || node.type === 'StringLiteral') &&
 			typeof node.value === 'string')
 	) {
-		if (settings.jsonEscapeInvisibleCharacters === false) {
-			return printed;
-		}
-
 		const literal = getPrintedString(printed);
-		const escaped = literal.replaceAll(
-			INVISIBLE_CHARACTERS,
-			escapeCharacter
-		);
+		const trimmed =
+			settings.jsonTrimValues === false || path.key === 'key'
+				? literal
+				: trimValue(literal, node, manifest);
+		const result =
+			settings.jsonEscapeInvisibleCharacters === false
+				? trimmed
+				: trimmed.replaceAll(INVISIBLE_CHARACTERS, escapeCharacter);
 
-		return escaped === literal
+		return result === literal
 			? printed
-			: doc.utils.replaceEndOfLine(escaped);
+			: doc.utils.replaceEndOfLine(result);
 	}
 
 	return manifest
