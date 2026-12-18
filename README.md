@@ -64,32 +64,7 @@ Reference `prettier-plugin-json-jsonc` in your [Prettier config](https://prettie
 }
 ```
 
-If you’re using any other JSON plugins, make sure `prettier-plugin-json-jsonc` is listed last. This applies to each `overrides` entry as well.
-
-```json
-{
-    "plugins": [
-        "prettier-plugin-sort-json",
-        "prettier-plugin-json-jsonc"
-    ]
-}
-```
-
-```json
-{
-    "overrides": [
-        {
-            "files": "**/package.json",
-            "options": {
-                "plugins": [
-                    "prettier-plugin-pkg",
-                    "prettier-plugin-json-jsonc"
-                ]
-            }
-        }
-    ]
-}
-```
+If you’re using any other JSON plugins, make sure `prettier-plugin-json-jsonc` is listed last.
 
 ## Options
 
@@ -152,6 +127,12 @@ With `collapse`, a collection that fits within the configured `printWidth` uses 
 ```
 
 Please note that both `expand` and `collapse` override the configured [`objectWrap`](https://prettier.io/docs/options#object-wrap) value.
+
+### Which characters does `jsonEscapeInvisibleCharacters` apply to?
+
+The plugin escapes control characters, Unicode separators, and other invisible characters, such as zero-width spaces and soft hyphens.
+
+It leaves ordinary spaces, zero-width joiners and non-joiners, variation selectors, and flag emoji unescaped.
 
 ### Does this plugin work with files like `package.json` and `composer.json`?
 

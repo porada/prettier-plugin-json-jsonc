@@ -4,7 +4,7 @@ See [`AGENTS.md`](../AGENTS.md) for project instructions.
 
 ## Supported Scope
 
-In standalone, only JavaScript runtimes that provide `Object.hasOwn` are supported.
+In standalone, only JavaScript runtimes that provide `Object.hasOwn` and `Array.prototype.findLastIndex` are supported.
 
 In Node and standalone, the formatting guarantees apply when Prettier selects this plugin’s `json`, `jsonc`, or `json-stringify` parser. This plugin must be last among the plugins that register the selected parser name. Plugins that do not register that name can appear later in the plugin list. [Listing this plugin last](../README.md#usage) always satisfies this ordering condition.
 
@@ -48,7 +48,9 @@ Deeply nested arrays and objects can exhaust the JavaScript call stack with all 
 
 ### Option Definitions
 
-In addition to its [own options](../README.md#options), this plugin exports Prettier’s definitions of `bracketSpacing`, `objectWrap`, and `trailingComma` for standalone JSON formatting. For each option, the last plugin to define it determines its default and accepted values across languages. A later plugin can replace a definition without registering a JSON parser. Adding this plugin can change JavaScript formatting or cause Prettier to reject a value an earlier plugin would accept.
+In addition to its [own options](../README.md#options), this plugin exports Prettier’s definitions of `bracketSpacing`, `objectWrap`, and `trailingComma` for standalone JSON formatting. A later plugin can replace a definition without registering a JSON parser. For each option, the last plugin to define it determines its default and accepted values across languages.
+
+For example, adding this plugin after one that sets `bracketSpacing` to `false` by default restores Prettier’s default of `true`. If an earlier plugin allows extra `objectWrap` values, Prettier rejects those values when this plugin is listed last.
 
 ### Parser Hooks
 
@@ -79,3 +81,7 @@ Wrapping collections, escaping characters, and trimming values can change the le
 All three parsers apply the string options before Prettier measures each collection. The `json` and `jsonc` parsers share a private AST format so the plugin can also adjust collection wrapping without replacing the ESTree printer for other languages. The `json-stringify` parser uses `prettier-plugin-json-jsonc.estree-json` so Prettier controls [manifest layout](../README.md#does-this-plugin-work-with-files-like-packagejson-and-composerjson) even when another plugin provides a custom `estree-json` printer. An unrelated parser using `estree-json` keeps the printer Prettier would otherwise select.
 
 An earlier parser must declare the same `astFormat` as either this plugin’s parser or Prettier’s built-in parser for the same name. A different AST format raises an incompatibility error before this plugin delegates to the earlier parser.
+
+## Package Logos
+
+The published README for `prettier-plugin-expand-json` links to both `prettier-plugin-expand-json-*.png` files in `.github/assets` on `main`. Removing either file would break the logo for that color scheme.
