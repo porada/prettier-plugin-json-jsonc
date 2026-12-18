@@ -4,8 +4,11 @@ import { doc } from 'prettier';
 import { printers as estreePrinters } from 'prettier/plugins/estree';
 
 type JSONContainerType = 'array' | 'object';
+
 type JSONNode = {
+	elements?: unknown[];
 	key?: { name: string; type: string };
+	properties?: unknown[];
 	type: string;
 	value?: unknown;
 };
@@ -162,29 +165,17 @@ function trimValue(literal: string, node: JSONNode, manifest: boolean): string {
  * and those containing only comments follow Prettier’s wrapping rules.
  */
 function getNonEmptyJSONContainerType(
-	node: unknown
+	node: JSONNode
 ): JSONContainerType | undefined {
-	/* v8 ignore if -- @preserve */
-	if (typeof node !== 'object' || node === null || !('type' in node)) {
-		return undefined;
+	if (node.type === 'ArrayExpression' && node.elements?.length) {
+		return 'array';
 	}
 
-	switch (node.type) {
-		case 'ArrayExpression':
-			return (node as unknown as { elements: unknown[] }).elements
-				.length > 0
-				? 'array'
-				: undefined;
-
-		case 'ObjectExpression':
-			return (node as unknown as { properties: unknown[] }).properties
-				.length > 0
-				? 'object'
-				: undefined;
-
-		default:
-			return undefined;
+	if (node.type === 'ObjectExpression' && node.properties?.length) {
+		return 'object';
 	}
+
+	return undefined;
 }
 
 /**
@@ -359,7 +350,7 @@ function collapseContainerGroup(group: doc.builders.Group): doc.builders.Group {
  */
 function applyJSONCollectionWrapping(
 	printed: Doc,
-	node: unknown,
+	node: JSONNode,
 	collectionWrap: PluginOptions['jsonCollectionWrap']
 ): Doc {
 	const containerType = getNonEmptyJSONContainerType(node);
