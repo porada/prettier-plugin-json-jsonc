@@ -41,7 +41,7 @@ test('exposes valid types', () => {
 	expectTypeOf<ResolvedPriorParser>().toHaveProperty('lifecycleState');
 	expectTypeOf<ResolvedPriorParser>().toHaveProperty('parser');
 	expectTypeOf<ResolvedPriorParser>().toHaveProperty('plugins');
-	expectTypeOf<ResolvedPriorParser>().toHaveProperty('shouldSkip');
+	expectTypeOf<ResolvedPriorParser['shouldSkip']>().toBeFunction();
 });
 
 test('extends Prettier’s `Options`', () => {

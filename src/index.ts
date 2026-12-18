@@ -8,7 +8,7 @@ import { parsers as babelParsers } from 'prettier/plugins/babel';
 import * as pluginEstree from 'prettier/plugins/estree';
 import {
 	createPriorParserResolver,
-	markParserAsOwn,
+	PARSER_MARKER,
 	withPriorParserOptions,
 } from './plugin-hooks/index.ts';
 import printJSON from './print-json/index.ts';
@@ -71,8 +71,9 @@ function createParser(name: ParserName): Parser {
 		);
 	};
 
-	const parser: Parser = {
+	const parser = {
 		...babelParsers[name],
+		[PARSER_MARKER]: true,
 		astFormat:
 			name === 'json-stringify'
 				? PLUGIN_ESTREE_JSON_FORMAT
@@ -87,7 +88,7 @@ function createParser(name: ParserName): Parser {
 		parser
 	);
 
-	return markParserAsOwn(parser);
+	return parser;
 }
 
 export const parsers = {

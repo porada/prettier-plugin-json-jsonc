@@ -7,11 +7,9 @@ import type {
 	ResolvedPriorParser,
 } from '../types/index.d.ts';
 
-const PARSER_DELEGATION = Symbol.for(
-	'prettier-plugin-json-jsonc.parser-delegation'
-);
-const PARSER_MARKER = Symbol.for('prettier-plugin-json-jsonc.parser');
-const PARSER_ORIGIN = Symbol.for('prettier-plugin-json-jsonc.parser-origin');
+const PARSER_DELEGATION = Symbol('parser-delegation');
+
+export const PARSER_MARKER = Symbol('parser');
 
 type ParserContext = {
 	delegation: ParserDelegation;
@@ -28,8 +26,6 @@ type ParserOptionsWithContext = ParserOptions & {
 	[PARSER_DELEGATION]?: ParserContext;
 };
 
-type ParserOrigin = Pick<Parser, 'parse' | 'preprocess'>;
-
 type ResolverState = {
 	entryOptions: ParserOptionsSnapshot;
 	hasSelectedParser: boolean;
@@ -44,29 +40,6 @@ type ResolverState = {
 	>;
 	runningHooks: ReadonlySet<ParserHook>;
 };
-
-/**
- * Marks a parser so resolver chains can recognize this plugin’s wrappers.
- */
-export function markParserAsOwn(parser: Parser): Parser {
-	Object.defineProperty(parser, PARSER_MARKER, { value: true });
-	Object.defineProperty(parser, PARSER_ORIGIN, {
-		enumerable: true,
-		value: {
-			parse: parser.parse,
-			preprocess: parser.preprocess,
-		} satisfies ParserOrigin,
-	});
-	return parser;
-}
-
-/**
- * Checks whether the parser itself defines this plugin’s marker. A wrapper can
- * inherit the marker while overriding a hook.
- */
-function isOwnParser(parser: unknown): boolean {
-	return parser instanceof Object && Object.hasOwn(parser, PARSER_MARKER);
-}
 
 /**
  * Creates a resolver for prior compatible parsers. Hook lookups share a cache
@@ -98,8 +71,8 @@ export function createPriorParserResolver(
 
 		// When a prior `json` hook calls `jsonc` directly, Prettier makes no
 		// new selection. Search the caller’s original chain before this
-		// plugin’s last direct registration for `jsonc`. Without one, there is
-		// no prior hook. Both names can share an active hook.
+		// plugin’s direct registration for `jsonc`. Without one, there is no
+		// prior hook. Both names can share an active hook.
 		const isCrossParserCall =
 			delegation !== undefined && delegation.parserName !== name;
 		const stateKey = isCrossParserCall ? delegation : options;
@@ -121,7 +94,11 @@ export function createPriorParserResolver(
 				parserByPluginIndex: new Map(),
 				parserName: name,
 				plugins: isCrossParserCall
-					? getPluginsThroughOwnParser(delegation.plugins, name)
+					? getPluginsThroughOwnParser(
+							delegation.plugins,
+							name,
+							currentParser
+						)
 					: options.plugins,
 				priorParserByHook: new Map(),
 				runningHooks: isCrossParserCall
@@ -165,11 +142,9 @@ async function findPriorParser(
 	currentParser: Parser,
 	expectedAstFormat: string,
 	beforeIndex = state.plugins.length,
-	omittedPluginIndexes = new Set<number>(),
-	rootEntry = state.hasSelectedParser
+	omittedPlugins = new Set<ParserOptions['plugins'][number]>()
 ): Promise<ResolvedPriorParser | undefined> {
 	const { name } = state;
-	let isEntry = rootEntry;
 
 	for (let index = beforeIndex - 1; index >= 0; index -= 1) {
 		const plugin = state.plugins[index];
@@ -187,34 +162,23 @@ async function findPriorParser(
 		// A wrapper can remove itself before delegating, leaving an earlier
 		// plugin’s lazy parser as the last match.
 		const parser = await resolveParser(state, index, parserOrInitializer);
-		const isSelectedParser = isEntry;
-		isEntry = false;
+		const isSelectedParser =
+			state.hasSelectedParser && omittedPlugins.size === 0;
 
-		if (isOwnParser(parser)) {
-			omittedPluginIndexes.add(index);
-			continue;
-		}
-
-		const origin = Reflect.get(parser, PARSER_ORIGIN) as
-			ParserOrigin | undefined;
-
-		// When the search starts at the parser Prettier selected, skip that
-		// parser if it copies or inherits this plugin’s parser, because it’s
-		// already running, even if it was loaded lazily. It isn’t a prior
-		// parser, so its AST format needs no check. This assumes the plugin
-		// list still identifies the wrapper Prettier selected.
-		if (isSelectedParser && origin !== undefined) {
-			omittedPluginIndexes.add(index);
+		// Check AST formats only for prior parsers. This parser and any wrapper
+		// Prettier selected are already running. A copied or inherited marker
+		// identifies that wrapper as long as it remains the first match in the
+		// reverse search.
+		if (
+			parser === currentParser ||
+			(isSelectedParser && PARSER_MARKER in parser)
+		) {
+			omittedPlugins.add(plugin);
 			continue;
 		}
 
 		assertCompatibleParser(name, parser, expectedAstFormat, currentParser);
 
-		const omittedPlugins = new Set(
-			[...omittedPluginIndexes].map(
-				(omittedIndex) => state.plugins[omittedIndex]
-			)
-		);
 		let nextParser: Promise<ResolvedPriorParser | undefined> | undefined;
 
 		return {
@@ -229,8 +193,7 @@ async function findPriorParser(
 						currentParser,
 						expectedAstFormat,
 						index,
-						new Set([...omittedPluginIndexes, index]),
-						false
+						new Set([...omittedPlugins, plugin])
 					);
 					return nextParser;
 				},
@@ -246,7 +209,6 @@ async function findPriorParser(
 			},
 			shouldSkip: (parserHook) =>
 				parserHook === currentParser[hook] ||
-				(origin !== undefined && parserHook === origin[hook]) ||
 				state.runningHooks.has(parserHook),
 		};
 	}
@@ -255,17 +217,18 @@ async function findPriorParser(
 }
 
 /**
- * Returns the plugin list through the last direct registration of this name
- * with a parser from any instance of this plugin. Returns an empty list if none
- * qualifies. The search never initializes lazy parsers.
+ * Returns the plugins through this parser’s last direct registration, or none
+ * if there’s no match. The search never initializes lazy parsers.
  */
 function getPluginsThroughOwnParser(
 	plugins: ParserOptions['plugins'],
-	name: string
+	name: string,
+	currentParser: Parser
 ): ParserOptions['plugins'] {
 	const index = plugins.findLastIndex(
 		(plugin) =>
-			registersParser(plugin, name) && isOwnParser(plugin.parsers[name])
+			registersParser(plugin, name) &&
+			plugin.parsers[name] === currentParser
 	);
 
 	return plugins.slice(0, index + 1);
@@ -416,13 +379,12 @@ export async function withPriorParserOptions<T>(
 	};
 	parserOptions[PARSER_DELEGATION] = context;
 	let parsedLocations: Pick<ParserOptions, 'locEnd' | 'locStart'> | undefined;
-	let skipHook: boolean | undefined;
+	let skipHook: boolean;
 
 	try {
 		const hook = parser[delegation.hook];
 
-		// Older resolvers omit `shouldSkip` because they skip reused hooks.
-		skipHook = priorParser.shouldSkip?.(hook);
+		skipHook = priorParser.shouldSkip(hook);
 
 		if (!skipHook && typeof hook === 'function') {
 			runningHooks.add(hook);

@@ -5,7 +5,7 @@ import * as pluginSortJSON from 'prettier-plugin-sort-json';
 import * as pluginBabel from 'prettier/plugins/babel';
 import * as pluginEstree from 'prettier/plugins/estree';
 import { format as standaloneFormat } from 'prettier/standalone';
-import { describe, expect, expectTypeOf, test, vi } from 'vite-plus/test';
+import { describe, expect, expectTypeOf, test } from 'vite-plus/test';
 import * as pluginJSON from './index.ts';
 
 test('exposes correct public API', () => {
@@ -697,25 +697,6 @@ ${selectedInput},
 		expect(output).toMatchSnapshot();
 	});
 
-	test('runs an earlier `preprocess` hook once when this plugin is listed twice', async () => {
-		const preprocess = vi.fn((text: string) => text.replace('[', '[2,'));
-		const priorPlugin: Plugin = {
-			parsers: {
-				[parser]: { ...pluginBabel.parsers[parser], preprocess },
-			},
-		};
-
-		const output = await format('[1]', {
-			jsonCollectionWrap: 'expand',
-			parser,
-			plugins: [priorPlugin, pluginJSON, pluginJSON],
-			trailingComma: 'none',
-		});
-
-		expect(preprocess).toHaveBeenCalledTimes(1);
-		expect(output).toBe('[\n  2,\n  1\n]\n');
-	});
-
 	if (parser === 'json') {
 		test('formats output from `prettier-plugin-sort-json`', async () => {
 			const options = {
@@ -891,8 +872,8 @@ test.each([
 		[{ ...pluginJSON, printers: { ...pluginJSON.printers } }],
 	],
 	[
-		'no printer map after this plugin',
-		[pluginJSON, { parsers: pluginJSON.parsers }],
+		'separately registered printers',
+		[{ printers: pluginJSON.printers }, { parsers: pluginJSON.parsers }],
 	],
 ] as const)(
 	'keeps native `json-stringify` output for a wrapper with %s',
