@@ -22,9 +22,11 @@ const estreeOptions = (pluginEstree as Plugin).options as Record<
 	'bracketSpacing' | 'objectWrap' | 'trailingComma',
 	SupportOption
 >;
+
 const { printers: estreePrinters } = pluginEstree;
 
 const PLUGIN_ESTREE_FORMAT = 'prettier-plugin-json-jsonc.estree';
+
 const PLUGIN_ESTREE_JSON_FORMAT = 'prettier-plugin-json-jsonc.estree-json';
 
 /**

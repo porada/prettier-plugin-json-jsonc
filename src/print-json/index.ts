@@ -16,10 +16,14 @@ type JSONNode = {
 // Flag tags spell a numeric region or a subdivision code. Match the syntax in
 // Unicode Technical Standard #51, Annex C, without a list of assigned codes.
 const ALPHABETIC_REGION = /[\u{E0061}-\u{E007A}]{2}/u.source;
+
 const NUMERIC_REGION = /[\u{E0030}-\u{E0039}]{3}/u.source;
+
 const REGION = `(?:${ALPHABETIC_REGION}|${NUMERIC_REGION})`;
+
 const SUBDIVISION_SUFFIX = /[\u{E0030}-\u{E0039}\u{E0061}-\u{E007A}]{1,4}/u
 	.source;
+
 const FLAG_TAG_SEQUENCE = String.raw`\u{1F3F4}(?:${NUMERIC_REGION}|${REGION}${SUBDIVISION_SUFFIX})\u{E007F}`;
 
 // Match escaped backslashes, line continuations, and flag emoji before
