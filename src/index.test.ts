@@ -143,18 +143,19 @@ describe.each(TESTS)('%s', (_, parser, input) => {
 
 	test('respects `cursorOffset`', async () => {
 		const input = '{"before":[1],"target":" foo\u200Bba|r ","after":[2]}\n';
-		const cursorOffset = input.indexOf('|');
+		const options = {
+			cursorOffset: input.indexOf('|'),
+			parser,
+			plugins: [pluginJSON],
+		};
 
-		const { cursorOffset: formattedCursorOffset, formatted } =
-			await formatWithCursor(input, {
-				cursorOffset,
-				parser,
-				plugins: [pluginJSON],
-			});
+		const { cursorOffset, formatted } = await formatWithCursor(
+			input.replace('|', ''),
+			options
+		);
 
-		expect(formatted).toContain('"foo\\u200bba|r"');
-		expect(formatted[formattedCursorOffset]).toBe('|');
-		expect(formattedCursorOffset).toBe(formatted.indexOf('|'));
+		expect(formatted).toContain('"foo\\u200bbar"');
+		expect(cursorOffset).toBe(formatted.indexOf('bar') + 2);
 	});
 
 	test('respects `endOfLine`', async () => {
@@ -531,12 +532,12 @@ ${selectedInput},
 			};
 
 			const { cursorOffset, formatted } = await formatWithCursor(
-				input,
+				input.replace('|', ''),
 				options
 			);
 
-			expect(formatted).toBe('[\n  "foo|bar"\n]\n');
-			expect(cursorOffset).toBe(formatted.indexOf('|'));
+			expect(formatted).toBe('[\n  "foobar"\n]\n');
+			expect(cursorOffset).toBe(formatted.indexOf('foobar') + 3);
 		});
 
 		test('expands only the array in the selected range', async () => {

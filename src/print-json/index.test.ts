@@ -225,7 +225,7 @@ test('keeps spaces in whitespace-only values while escaping invisible characters
 	expect(JSON.parse(output)).toStrictEqual(JSON.parse(input));
 });
 
-test('trims spaces around U+200B but preserves them around U+FEFF', async () => {
+test('trims spaces around `U+200B` but preserves them around `U+FEFF`', async () => {
 	const input = '[" \u200B ", " \uFEFF "]';
 	const options = { parser: 'json', plugins: [plugin] };
 	const output = await format(input, options);
