@@ -3,9 +3,8 @@ import type { PluginOptions } from '../types/index.d.ts';
 import { doc } from 'prettier';
 import { printers as estreePrinters } from 'prettier/plugins/estree';
 
-type JSONContainerType = 'array' | 'object';
-
 type JSONNode = {
+	comments?: Array<{ leading: boolean; trailing: boolean }>;
 	elements?: unknown[];
 	key?: { name: string; type: string };
 	properties?: unknown[];
@@ -224,18 +223,11 @@ function trimValue(literal: string, node: JSONNode, manifest: boolean): string {
  * Identifies arrays with items and objects with properties. Empty collections
  * and those containing only comments follow Prettier’s wrapping rules.
  */
-function getNonEmptyJSONContainerType(
-	node: JSONNode
-): JSONContainerType | undefined {
-	if (node.type === 'ArrayExpression' && node.elements?.length) {
-		return 'array';
-	}
-
-	if (node.type === 'ObjectExpression' && node.properties?.length) {
-		return 'object';
-	}
-
-	return undefined;
+function isNonEmptyJSONContainer(node: JSONNode): boolean {
+	return (
+		(node.type === 'ArrayExpression' && Boolean(node.elements?.length)) ||
+		(node.type === 'ObjectExpression' && Boolean(node.properties?.length))
+	);
 }
 
 /**
@@ -321,12 +313,7 @@ function isLine(currentDoc: Doc | undefined): boolean {
  * decides each separator independently, so use the array’s group to keep blank
  * lines even where adjacent items fit.
  */
-function softenBlankLineSeparators(entries: Doc, groupId: symbol): Doc {
-	/* v8 ignore if -- @preserve */
-	if (!Array.isArray(entries)) {
-		return entries;
-	}
-
+function softenBlankLineSeparators(entries: Doc[], groupId: symbol): Doc {
 	return entries.map((entry): Doc => {
 		if (
 			Array.isArray(entry) &&
@@ -375,29 +362,36 @@ function softenBlankLineSeparators(entries: Doc, groupId: symbol): Doc {
 }
 
 /**
- * Lets a collection fit on one line despite blank lines in the source.
+ * Changes only the collection’s own separators. Nested fills can belong to
+ * embedded languages and must keep their wrapping.
  */
-function collapseContainerGroup(group: doc.builders.Group): doc.builders.Group {
+function wrapContainerGroup(
+	group: doc.builders.Group,
+	expand: boolean
+): doc.builders.Group {
 	/* v8 ignore if -- @preserve */
 	if (!Array.isArray(group.contents)) {
-		return { ...group, break: false };
+		return { ...group, break: expand };
 	}
 
 	const groupId = group.id ?? Symbol('json-collection');
 
 	return {
 		...group,
-		break: false,
+		break: expand,
 		contents: group.contents.map((child): Doc =>
 			typeof child === 'object' &&
 			!Array.isArray(child) &&
-			child.type === 'indent'
+			child.type === 'indent' &&
+			Array.isArray(child.contents)
 				? {
 						...child,
-						contents: softenBlankLineSeparators(
-							child.contents,
-							groupId
-						),
+						contents: expand
+							? child.contents.map(unpackFill)
+							: softenBlankLineSeparators(
+									child.contents,
+									groupId
+								),
 					}
 				: child
 		),
@@ -413,24 +407,22 @@ function applyJSONCollectionWrapping(
 	node: JSONNode,
 	collectionWrap: PluginOptions['jsonCollectionWrap']
 ): Doc {
-	const containerType = getNonEmptyJSONContainerType(node);
-
-	if (!containerType || collectionWrap === 'inherit') {
+	if (collectionWrap === 'inherit' || !isNonEmptyJSONContainer(node)) {
 		return printed;
 	}
 
-	if (collectionWrap === 'collapse') {
-		return mapNativeContainerGroup(printed, collapseContainerGroup);
+	// Let Prettier place dangling comments. Collapsing an array of holes can
+	// put its closing bracket inside a line comment.
+	if (
+		collectionWrap === 'collapse' &&
+		node.comments?.some((comment) => !comment.leading && !comment.trailing)
+	) {
+		return printed;
 	}
 
-	return mapNativeContainerGroup(printed, (group) => ({
-		...group,
-		break: true,
-		contents:
-			containerType === 'array'
-				? doc.utils.mapDoc(group.contents, unpackFill)
-				: group.contents,
-	}));
+	return mapNativeContainerGroup(printed, (group) =>
+		wrapContainerGroup(group, collectionWrap === 'expand')
+	);
 }
 
 /**

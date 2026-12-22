@@ -1,4 +1,10 @@
-import type { Parser, ParserOptions, Plugin, SupportOption } from 'prettier';
+import type {
+	ChoiceSupportOption,
+	Parser,
+	ParserOptions,
+	Plugin,
+	SupportOption,
+} from 'prettier';
 import type { ParserName, PluginOptions } from './types/index.d.ts';
 import { parsers as babelParsers } from 'prettier/plugins/babel';
 import * as pluginEstree from 'prettier/plugins/estree';
@@ -144,7 +150,9 @@ export const options = {
 				value: 'inherit',
 			},
 		],
-	},
+	} satisfies ChoiceSupportOption<
+		NonNullable<PluginOptions['jsonCollectionWrap']>
+	>,
 	jsonEscapeInvisibleCharacters: {
 		category: 'JSON',
 		description: 'Escape invisible characters in keys and string values.',

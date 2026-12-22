@@ -52,6 +52,13 @@ test('exposes correct public API', () => {
 		pluginJSON.printers['prettier-plugin-json-jsonc.estree-json']
 	).toExtend<Printer>();
 
+	const wrap = pluginJSON.options.jsonCollectionWrap;
+
+	expectTypeOf(wrap.default).toEqualTypeOf<'inherit'>();
+	expectTypeOf(wrap.choices)
+		.items.toHaveProperty('value')
+		.toEqualTypeOf<NonNullable<PluginOptions['jsonCollectionWrap']>>();
+
 	expectTypeOf<PluginOptions>().toEqualTypeOf<{
 		jsonCollectionWrap?: 'collapse' | 'expand' | 'inherit' | undefined;
 		jsonEscapeInvisibleCharacters?: boolean | undefined;
@@ -685,6 +692,75 @@ ${selectedInput},
 			expect(output).toBe('{"foo":[\n  1,\n  2\n],"bar":[3,4]}');
 		});
 
+		test('preserves embedded HTML wrapping when expanding arrays', async () => {
+			const input =
+				'[/* HTML */ `<p>foo bar baz qux quux corge grault garply waldo fred</p>`]';
+			const options = {
+				jsonCollectionWrap: 'expand' as const,
+				parser,
+				plugins: [pluginJSON],
+				printWidth: 32,
+			};
+			const expectedOutput = await format(input, {
+				parser,
+				printWidth: options.printWidth,
+			});
+			const output = await format(input, options);
+
+			expect(output).toBe(expectedOutput);
+			await expect(format(output, options)).resolves.toBe(output);
+		});
+
+		test('expands an array of holes with a dangling block comment', async () => {
+			const options = {
+				jsonCollectionWrap: 'expand' as const,
+				parser,
+				plugins: [pluginJSON],
+			};
+			const output = await format('[,/* Comment */]', options);
+
+			expect(output).toBe('[\n  ,/* Comment */\n]\n');
+			await expect(format(output, options)).resolves.toBe(output);
+		});
+
+		test('keeps the closing bracket after a dangling line comment', async () => {
+			const input = '{"foo":[,// Comment\n],"baz":1}';
+			const options = {
+				jsonCollectionWrap: 'collapse' as const,
+				parser,
+				plugins: [pluginJSON],
+			};
+			const expectedOutput = await format(input, { parser });
+			const output = await format(input, options);
+
+			expect(output).toBe(expectedOutput);
+			await expect(format(output, options)).resolves.toBe(output);
+		});
+
+		test('preserves dangling ESTree line comments from an earlier parser', async () => {
+			const input = '[,// Comment\n]';
+			const native = pluginBabel.parsers[parser];
+			const priorParser: Parser = {
+				...native,
+				async parse(text, options) {
+					const root = await native.parse(text, options);
+					root.comments[0].type = 'Line';
+					return root;
+				},
+			};
+			const prior = { parsers: { [parser]: priorParser } };
+			const options = {
+				jsonCollectionWrap: 'collapse' as const,
+				parser,
+				plugins: [prior, pluginJSON],
+			};
+			const expected = await format(input, { parser, plugins: [prior] });
+			const output = await format(input, options);
+
+			expect(output).toBe(expected);
+			await expect(format(output, options)).resolves.toBe(output);
+		});
+
 		test('collapses collections with blank lines between entries', async () => {
 			const input = `{
 				"foo": [1,
@@ -711,6 +787,32 @@ ${selectedInput},
 			`);
 			await expect(format(output, options)).resolves.toBe(output);
 		});
+
+		test.each([
+			[
+				'before',
+				'// Comment\n[[1,2],[3,4]]',
+				'// Comment\n[[1, 2], [3, 4]]\n',
+			],
+			[
+				'after',
+				'[[1,2],[3,4]] // Comment',
+				'[[1, 2], [3, 4]] // Comment\n',
+			],
+		])(
+			'collapses a nested array with a line comment %s it',
+			async (_, input, expected) => {
+				const options = {
+					jsonCollectionWrap: 'collapse' as const,
+					parser,
+					plugins: [pluginJSON],
+				};
+				const output = await format(input, options);
+
+				expect(output).toBe(expected);
+				await expect(format(output, options)).resolves.toBe(output);
+			}
+		);
 
 		test('collapses collections with inline comments beside blank lines', async () => {
 			const input = `{

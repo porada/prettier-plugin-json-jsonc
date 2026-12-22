@@ -30,27 +30,11 @@ An earlier plugin can sort strings before `jsonTrimValues` trims them. This appl
 
 ### Collection Wrapping
 
-- With the `json` and `jsonc` parsers, [`jsonCollectionWrap: 'collapse'`](../README.md#how-do-expand-and-collapse-affect-json-wrapping) preserves the line breaks Prettier requires for comments. A block comment on its own line before or after an entry can keep the collection and any enclosing collections on several lines. In all three modes, collections containing only comments follow Prettier’s wrapping rules. With a single block comment, the collection can stay on one line if it fits. With multiple block comments, Prettier puts each on its own line. When `expand` or `collapse` changes the parent’s layout, indentation and any trailing comma can change how much room the child has on the line and whether it wraps.
-- With `jsonCollectionWrap: 'collapse'`, a change in wrapping on a second whole-file pass with the same options is accepted only if it results from Prettier moving a block comment on the first pass. The comment’s new position can remove the need for a line break, letting the second pass put a wrapped collection on one line or join an entry to the comment’s line. For example, with only this plugin, `parser: 'jsonc'`, and `printWidth: 80`, the following object changes on both passes.
+For `json` and `jsonc`, [`collapse`](../README.md#how-do-expand-and-collapse-affect-json-wrapping) keeps line breaks that Prettier requires for comments. A block comment on its own line can keep an entry’s collection and its ancestors wrapped. In all modes, Prettier controls the layout of collections containing only comments. One block comment can fit on a single line. Multiple block comments each get their own line.
 
-    ```text
-    {"a":1
-    /* x */,
-    /* y */
-    "b":2}
-    ```
+With `expand` or `collapse`, changes to the parent’s indentation and trailing comma can affect whether a nested collection fits.
 
-    The first pass puts the two comments together on their own line.
-
-    ```text
-    {
-      "a": 1,
-      /* x */ /* y */
-      "b": 2,
-    }
-    ```
-
-    The second pass prints `{ "a": 1, /* x */ /* y */ "b": 2 }`. Plain Prettier produces the same two outputs with `objectWrap: 'collapse'` and keeps the object wrapped with the default `objectWrap: 'preserve'`. For the array `[1,\n/* x */\n\n2]` (where `\n` denotes a line break), plain Prettier moves `/* x */` before the comma on the second pass and preserves the blank line. The plugin’s `collapse` mode prints `[1 /* x */, 2]`.
+On a second whole-file pass with the same options, a change in wrapping under `collapse` is accepted only if it results from Prettier moving a block comment on the first pass. Its new position can let the collection fit on one line or let an entry join the comment’s line.
 
 ### Cursor Positions
 
@@ -58,13 +42,11 @@ Prettier maps the cursor by comparing the original and printed text. With `jsonE
 
 ### Nesting Depth
 
-Deeply nested arrays and objects can exhaust the JavaScript call stack with all three parsers in Node and standalone. In every `jsonCollectionWrap` mode, this plugin’s wrapper around Prettier’s native printer adds a call at each nesting level. Formatting can therefore throw `RangeError: Maximum call stack size exceeded` at a shallower depth than plain Prettier, which can throw the same error. With `expand` and the `json` or `jsonc` parser, the plugin also traverses each array’s printed contents recursively, which can lower the limit further for nested arrays. The depth depends on the runtime, its stack size, and how much the process has warmed up.
+Each nested array or object adds a call to the plugin’s wrapper around Prettier’s printer. In Node and standalone, all three parsers can exhaust the JavaScript stack sooner than plain Prettier in any wrapping mode. The depth at which formatting throws a `RangeError` depends on the runtime, stack size, and warm-up.
 
 ### Option Definitions
 
-In addition to its [own options](../README.md#options), this plugin exports Prettier’s definitions of `bracketSpacing`, `objectWrap`, and `trailingComma` for standalone JSON formatting. A later plugin can replace a definition without registering a JSON parser. For each option, the last plugin to define it determines its default and accepted values across languages.
-
-For example, adding this plugin after one that sets `bracketSpacing` to `false` by default restores Prettier’s default of `true`. If an earlier plugin allows extra `objectWrap` values, Prettier rejects those values when this plugin is listed last.
+Prettier takes each option’s default and accepted values from the last plugin to define it, across languages. For standalone formatting, this plugin exports Prettier’s `bracketSpacing`, `objectWrap`, and `trailingComma` definitions alongside [its own options](../README.md#options). It can replace an earlier plugin’s defaults or exclude its extra choices. A later plugin can replace these definitions even if it registers no JSON parser.
 
 ### Parser Hooks
 
