@@ -163,6 +163,29 @@ test('preserves subdivision flag tags with a numeric region prefix', async () =>
 	).resolves.toBe(input);
 });
 
+test('preserves numeric flag tags and four-character subdivision suffixes', async () => {
+	const region = '"\u{1F3F4}\u{E0034}\u{E0031}\u{E0039}\u{E007F}"\n';
+	const subdivision =
+		'"\u{1F3F4}\u{E0067}\u{E0062}\u{E0061}\u{E0062}\u{E0063}\u{E0064}\u{E007F}"\n';
+	const options = { parser: 'json', plugins: [plugin] };
+
+	await expect(format(region, options)).resolves.toBe(region);
+	await expect(format(subdivision, options)).resolves.toBe(subdivision);
+});
+
+test('escapes flag tags with a five-character suffix', async () => {
+	const input =
+		'"\u{1F3F4}\u{E0067}\u{E0062}\u{E0061}\u{E0062}\u{E0063}\u{E0064}\u{E0065}\u{E007F}"';
+	const options = { parser: 'json', plugins: [plugin] };
+	const output = await format(input, options);
+
+	expect(output).toBe(
+		'"\u{1F3F4}\\udb40\\udc67\\udb40\\udc62\\udb40\\udc61\\udb40\\udc62\\udb40\\udc63\\udb40\\udc64\\udb40\\udc65\\udb40\\udc7f"\n'
+	);
+	await expect(format(output, options)).resolves.toBe(output);
+	expect(JSON.parse(output)).toBe(JSON.parse(input));
+});
+
 test('escapes stray tags after a black flag', async () => {
 	const input = '"\u{1F3F4}\u{E0020}\u{E007F}"';
 	const options = { parser: 'json', plugins: [plugin] };
@@ -191,15 +214,16 @@ test('preserves joiners, non-joiners, variation selectors, and combining accents
 	).resolves.toBe(input);
 });
 
-test('trims literal spaces around escapes and preserves escaped backslashes', async () => {
-	const input =
-		'[" \\nfoo\\n ", " \\u0020bar\\u0020 ", " \\\\u200B ", " baz\\\\  "]';
+test.each([
+	['escaped newlines', '" \\nfoo\\n "', '"\\nfoo\\n"'],
+	['escaped spaces', '" \\u0020bar\\u0020 "', '"\\u0020bar\\u0020"'],
+	['an escaped backslash before text', '" \\\\u200B "', '"\\\\u200B"'],
+	['a trailing escaped backslash', '" baz\\\\  "', '"baz\\\\"'],
+])('trims literal spaces around %s', async (_, input, expected) => {
 	const options = { parser: 'json', plugins: [plugin] };
 	const output = await format(input, options);
 
-	expect(output).toBe(
-		'["\\nfoo\\n", "\\u0020bar\\u0020", "\\\\u200B", "baz\\\\"]\n'
-	);
+	expect(output).toBe(`${expected}\n`);
 	await expect(format(output, options)).resolves.toBe(output);
 });
 
@@ -212,15 +236,20 @@ test('preserves line continuations beside literal and escaped spaces', async () 
 	await expect(format(output, options)).resolves.toBe(output);
 });
 
-test('keeps spaces in whitespace-only values while escaping invisible characters', async () => {
-	const input =
-		'["", " ", "   ", " \\t ", " \\u0020 ", " \u00A0 ", " \u0085 ", " \uFEFF "]';
+test.each([
+	['no characters', '""', '""'],
+	['one space', '" "', '" "'],
+	['several spaces', '"   "', '"   "'],
+	['an escaped tab', '" \\t "', '" \\t "'],
+	['an escaped space', '" \\u0020 "', '" \\u0020 "'],
+	['a non-breaking space', '" \u00A0 "', '" \\u00a0 "'],
+	['a next line character', '" \u0085 "', '" \\u0085 "'],
+	['a byte order mark', '" \uFEFF "', '" \\ufeff "'],
+])('preserves whitespace-only strings with %s', async (_, input, expected) => {
 	const options = { parser: 'json', plugins: [plugin] };
 	const output = await format(input, options);
 
-	expect(output).toBe(
-		'["", " ", "   ", " \\t ", " \\u0020 ", " \\u00a0 ", " \\u0085 ", " \\ufeff "]\n'
-	);
+	expect(output).toBe(`${expected}\n`);
 	await expect(format(output, options)).resolves.toBe(output);
 	expect(JSON.parse(output)).toStrictEqual(JSON.parse(input));
 });

@@ -14,7 +14,17 @@ This plugin delegates only `parse` and `preprocess` to earlier parsers registere
 
 The guarantees cover the text Prettier formats. Ignored nodes, files skipped by pragma options, and text outside the range Prettier formats follow Prettier’s behavior. See [Range Formatting](#range-formatting) for the effect of formatting a range twice.
 
+### String Options
+
+When Prettier formats a template literal as embedded code, the embedded printer controls its contents. `jsonTrimValues` and `jsonEscapeInvisibleCharacters` skip the template itself. If Prettier calls a JSON parser again inside the template, as in an HTML script containing JSON, the plugin’s options apply to that JSON.
+
+[`INVISIBLE_CHARACTERS`](../src/print-json/index.ts) matches Unicode control characters, separators, and code points with the `Default_Ignorable_Code_Point` property, subject to the [documented exceptions](../README.md#which-characters-does-jsonescapeinvisiblecharacters-apply-to). A character’s appearance alone doesn’t determine whether the plugin escapes it.
+
 ## Accepted Limitations
+
+### Array Sorting
+
+An earlier plugin can sort strings before `jsonTrimValues` trims them. This applies to `prettier-plugin-sort-json` with `jsonSortArrays: true` and to `prettier-plugin-pkg` when sorting string arrays such as `files` and `bundledDependencies` in `package.json`. For example, `["a"," b"]` becomes `["b", "a"]` on the first pass and `["a", "b"]` on the second. Setting `jsonTrimValues: false` avoids this change. `prettier-plugin-pkg` always sorts `files`.
 
 ### Collection Wrapping
 
@@ -64,19 +74,11 @@ For all three parsers, Prettier selects this plugin’s printer by its [private 
 
 ### Range Formatting
 
-Wrapping collections, escaping characters, and trimming values can change the length of the formatted text. If the same `rangeStart` and `rangeEnd` select different text on the second pass, Prettier can format a different string or collection and change the output again.
+Wrapping, escaping, and trimming can shift the text under fixed `rangeStart` and `rangeEnd` offsets. A second pass can then select a different string or collection. A wider selection can trim more values. With `jsonCollectionWrap: 'expand'`, it can also expand an enclosing collection.
 
-- With only this plugin, `parser: 'json'`, `rangeStart: 7`, and `rangeEnd: 16`, the first pass trims only the first value in `{"foo":"  bar  ","baz":" qux "}`. The same range now reaches the next key, so the second pass formats the whole object and trims the second value. Setting `rangeEnd: 12` on the second pass reselects `"bar"` and leaves the output unchanged.
-- With `jsonCollectionWrap: 'collapse'`, a previously wrapped collection can fit on one line on the second pass. For `{"key":{"aaa":1,"bbb":2,"ccc":3}}` at `printWidth: 36`, offsets 10 and 33 select the whole object on the first pass and only the nested object on the second. Prettier then measures the nested object from the line’s indentation, excluding `"key":` from its width. Plain Prettier and `inherit` keep that object wrapped with the default `objectWrap: 'preserve'`. A numeric array can show the same difference when plain Prettier and `inherit` preserve a blank line between its items. On other inputs, plain Prettier itself can make the same two-pass change to a string array or a numeric array without blank lines.
-- With only this plugin, `parser: 'json'`, `jsonCollectionWrap: 'expand'`, `rangeStart: 1`, and `rangeEnd: 9`, the first pass expands only the inner array in the example below. The same range then reaches the outer closing bracket, so the second pass expands the outer array too. The quoted strings show line breaks as `\n`.
+A narrower selection can exclude a key, leaving Prettier to measure its nested value from the line’s indentation. With `jsonCollectionWrap: 'collapse'`, the value can then fit on one line. Plain Prettier and `inherit` can keep an object wrapped under the default `objectWrap: 'preserve'`. They can also keep a numeric array wrapped to preserve a blank line between items, regardless of `objectWrap`. Changes that plain Prettier also makes follow the [comparison rules](../AGENTS.md#review-formatting-behavior).
 
-    ```text
-    Input        "[[  1   ]]"
-    First pass   "[[\n  1\n]]"
-    Second pass  "[\n  [\n    1\n  ]\n]"
-    ```
-
-    Plain Prettier, `inherit`, and `collapse` print `[[1]]` on both passes. With `expand`, setting `rangeEnd: 8` on the second pass reselects the inner array and reproduces the first output.
+For example, offsets 7 and 16 in `{"foo":"  bar  ","baz":" qux "}` select only the first value with `json`. After trimming, the same range reaches the next key, so Prettier formats the whole object and the plugin trims the second value. Ending the second selection at 12 keeps it on `"bar"` and leaves the output unchanged.
 
 ## Parser Composition
 

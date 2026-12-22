@@ -11,7 +11,10 @@ import {
 	PARSER_MARKER,
 	withPriorParserOptions,
 } from './plugin-hooks/index.ts';
-import printJSON from './print-json/index.ts';
+import printJSON, {
+	RANGE_IS_KEY,
+	rangeStartsInKey,
+} from './print-json/index.ts';
 
 /**
  * Standalone Prettier needs these ESTree options to honor JSON defaults and
@@ -41,7 +44,7 @@ function createParser(name: ParserName): Parser {
 		const prior = await resolvePriorParser(options, 'parse');
 
 		// `parse` can take options as its second or third argument.
-		return withPriorParserOptions(
+		const ast = await withPriorParserOptions(
 			options,
 			prior,
 			(settings, parser, hook) =>
@@ -52,6 +55,17 @@ function createParser(name: ParserName): Parser {
 				]),
 			(): unknown => babelParsers[name].parse(text, options)
 		);
+
+		// Prettier copies these options when it reparses the selection. A key
+		// parsed on its own looks like a root value.
+		if (
+			(options.rangeStart > 0 || options.rangeEnd < text.length) &&
+			rangeStartsInKey(ast, text, options)
+		) {
+			Object.assign(options, { [RANGE_IS_KEY]: true });
+		}
+
+		return ast;
 	}
 
 	const preprocess: NonNullable<Parser['preprocess']> = async (

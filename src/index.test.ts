@@ -380,15 +380,16 @@ ${selectedInput},
 	});
 
 	test('supports `jsonTrimValues`', async () => {
-		const input = '{" foo ":["  bar  baz  "," qux\u200B "]}';
+		const input =
+			'{" foo ":["  bar  baz  "," qux\u200B "," quux","corge "]}';
 		const options = { parser, plugins: [pluginJSON] };
 		const disabled = { ...options, jsonTrimValues: false };
 		const expectedOutput = await format(
-			'{" foo ":["bar  baz","qux\\u200b"]}',
+			'{" foo ":["bar  baz","qux\\u200b","quux","corge"]}',
 			{ parser }
 		);
 		const expectedDisabled = await format(
-			'{" foo ":["  bar  baz  "," qux\\u200b "]}',
+			'{" foo ":["  bar  baz  "," qux\\u200b "," quux","corge "]}',
 			{ parser }
 		);
 
@@ -422,6 +423,15 @@ ${selectedInput},
 		const output = await format(input, options);
 
 		expect(output).toBe('"foo  \\\nx  bar"\n');
+		await expect(format(output, options)).resolves.toBe(output);
+	});
+
+	test('keeps line continuations inside trimmed object values', async () => {
+		const input = '{"foo":" bar\\\nbaz "}';
+		const options = { parser, plugins: [pluginJSON] };
+		const output = await format(input, options);
+
+		expect(output).toBe(await format('{"foo":"bar\\\nbaz"}', { parser }));
 		await expect(format(output, options)).resolves.toBe(output);
 	});
 
@@ -464,9 +474,12 @@ ${selectedInput},
 
 		expect(output).toBe(expectedOutput);
 		await expect(format(output, options)).resolves.toBe(output);
-		await expect(
-			format(input, { ...options, jsonEscapeInvisibleCharacters: false })
-		).resolves.toBe(plain);
+
+		const disabled = { ...options, jsonEscapeInvisibleCharacters: false };
+		const unescaped = await format(input, disabled);
+
+		expect(unescaped).toBe(plain);
+		await expect(format(unescaped, disabled)).resolves.toBe(unescaped);
 	});
 
 	test('trims and escapes a root string in Node and standalone with only this plugin', async () => {
@@ -479,7 +492,123 @@ ${selectedInput},
 		await expect(standaloneFormat(input, options)).resolves.toBe(output);
 	});
 
-	if (parser !== 'json-stringify') {
+	if (parser === 'json-stringify') {
+		test('trims values when selecting a key formats the entire object', async () => {
+			const input = '{" foo ":" foo ","foo":2}';
+			const options = {
+				parser,
+				plugins: [pluginJSON],
+				rangeStart: 1,
+				rangeEnd: 8,
+			};
+
+			await expect(format(input, options)).resolves.toBe(
+				'{\n  " foo ": "foo",\n  "foo": 2\n}'
+			);
+		});
+	} else {
+		test('trims values selected after a hole in an array', async () => {
+			const input = '[,1," foo "]';
+			const options = {
+				parser,
+				plugins: [pluginJSON],
+				rangeStart: 4,
+				rangeEnd: 11,
+			};
+
+			await expect(format(input, options)).resolves.toBe('[,1,"foo"]');
+		});
+
+		test('trims values when selecting an unquoted key formats the entire object', async () => {
+			const input = '{foo:" bar "}';
+			const options = {
+				parser,
+				plugins: [pluginJSON],
+				rangeStart: 1,
+				rangeEnd: 4,
+			};
+
+			await expect(format(input, options)).resolves.toBe(
+				'{ "foo": "bar" }'
+			);
+		});
+
+		test('uses the printer’s key bounds when a parser excludes the quotes', async () => {
+			const native = pluginBabel.parsers[parser];
+			const prior: Plugin = {
+				parsers: {
+					[parser]: {
+						...native,
+						locStart: (node: { type: string }) =>
+							native.locStart(node) +
+							Number(node.type === 'StringLiteral'),
+						locEnd: (node: { type: string }) =>
+							native.locEnd(node) -
+							Number(node.type === 'StringLiteral'),
+					},
+				},
+			};
+			const input = '{" foo ":" foo ","foo":2}';
+			const options = {
+				parser,
+				plugins: [prior, pluginJSON],
+				rangeStart: 1,
+				rangeEnd: 8,
+			};
+
+			await expect(format(input, options)).resolves.toBe(input);
+		});
+
+		test('preserves selected keys and trims selected values with identical text', async () => {
+			const input = '{" foo ":" foo ","foo":2}';
+			const key = {
+				parser,
+				plugins: [pluginJSON],
+				rangeStart: 1,
+				rangeEnd: 8,
+			};
+			const value = { ...key, rangeStart: 9, rangeEnd: 16 };
+
+			await expect(format(input, key)).resolves.toBe(input);
+			await expect(standaloneFormat(input, key)).resolves.toBe(input);
+			await expect(format(input, value)).resolves.toBe(
+				'{" foo ":"foo","foo":2}'
+			);
+		});
+
+		test.each([
+			{
+				input: '{"qux":[{ " foo " /* bar */ : " baz " }]}',
+				rangeStart: 12,
+				rangeEnd: 13,
+				selection: 'part of a nested key',
+			},
+			{
+				input: '{  " foo "  : 1}',
+				rangeStart: 1,
+				rangeEnd: 12,
+				selection: 'a key with surrounding whitespace',
+			},
+			{
+				input: '{" foo ":1}',
+				rangeStart: 2,
+				rangeEnd: 3,
+				selection: 'only spaces in a key',
+			},
+		])(
+			'preserves keys when selecting $selection',
+			async ({ input, rangeEnd, rangeStart }) => {
+				const options = {
+					parser,
+					plugins: [pluginJSON],
+					rangeStart,
+					rangeEnd,
+				};
+
+				await expect(format(input, options)).resolves.toBe(input);
+			}
+		);
+
 		test('trims and escapes ESTree `Literal` nodes from an earlier parser', async () => {
 			const input = '" foo\u200B "';
 			const priorParser: Parser = {
@@ -752,6 +881,7 @@ ${selectedInput},
 	});
 
 	test('formats in standalone mode with native plugins', async () => {
+		const input = '{"foo": " bar "}';
 		const options = {
 			parser,
 			plugins: [pluginBabel, pluginEstree, pluginJSON],
@@ -761,6 +891,7 @@ ${selectedInput},
 		const output = await standaloneFormat(input, options);
 
 		expect(output).toBe(expectedOutput);
+		expect(output).toContain('"bar"');
 	});
 
 	if (parser === 'jsonc') {

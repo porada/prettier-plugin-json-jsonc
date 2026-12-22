@@ -1,4 +1,4 @@
-import type { Doc, Printer } from 'prettier';
+import type { Doc, ParserOptions, Printer } from 'prettier';
 import type { PluginOptions } from '../types/index.d.ts';
 import { doc } from 'prettier';
 import { printers as estreePrinters } from 'prettier/plugins/estree';
@@ -12,6 +12,13 @@ type JSONNode = {
 	type: string;
 	value?: unknown;
 };
+
+type RangeNode = {
+	elements?: unknown[];
+	properties?: Array<{ key: unknown; value: RangeNode }>;
+};
+
+export const RANGE_IS_KEY = Symbol('range-is-key');
 
 // Flag tags spell a numeric region or a subdivision code. Match the syntax in
 // Unicode Technical Standard #51, Annex C, without a list of assigned codes.
@@ -38,6 +45,61 @@ const INVISIBLE_CHARACTERS = new RegExp(
 	].join('|'),
 	'gu'
 );
+
+/**
+ * Checks whether the selection starts inside a key in the original tree,
+ * ignoring leading whitespace.
+ */
+export function rangeStartsInKey(
+	ast: unknown,
+	text: string,
+	options: ParserOptions & {
+		printer?: {
+			features?: {
+				experimental_locForRangeFormat?: Pick<
+					ParserOptions,
+					'locEnd' | 'locStart'
+				>;
+			};
+		};
+	}
+): boolean {
+	// Prettier uses the printer’s range bounds when available. An earlier
+	// parser might exclude the quotes around a key.
+	const { locEnd, locStart } =
+		options.printer?.features?.experimental_locForRangeFormat ?? options;
+	const { rangeEnd, rangeStart } = options;
+	const selection = text.slice(rangeStart, rangeEnd);
+	const first = selection.search(/\S/);
+	const start = first < 0 ? rangeStart : rangeStart + first;
+	const contains = (node: unknown) =>
+		locStart(node) <= start && start < locEnd(node);
+
+	let { node } = ast as { node?: RangeNode };
+
+	while (node) {
+		if (node.properties) {
+			const property = node.properties.find(contains);
+
+			if (!property) {
+				return false;
+			}
+
+			if (contains(property.key)) {
+				return true;
+			}
+
+			node = property.value;
+		} else {
+			node = node.elements?.find(
+				(element): element is RangeNode =>
+					element !== null && contains(element)
+			);
+		}
+	}
+
+	return false;
+}
 
 /**
  * Escapes invisible characters and leaves sequences such as flag emoji intact.
@@ -99,13 +161,7 @@ function getPrintedString(printed: Doc): string {
 		return printed;
 	}
 
-	const parts = printed as Doc[];
-
-	if (parts.length === 1 && typeof parts[0] === 'string') {
-		return parts[0];
-	}
-
-	return parts
+	return (printed as Doc[])
 		.map((part) => (typeof part === 'string' ? part : '\n'))
 		.join('');
 }
@@ -388,7 +444,7 @@ const printJSON: Printer<JSONNode>['print'] = (path, options, print, args) => {
 		: estreePrinters.estree;
 	const printed = printer.print(path, options, print, args);
 	const { node } = path;
-	const settings = options as PluginOptions;
+	const settings = options as PluginOptions & { [RANGE_IS_KEY]?: boolean };
 
 	if (
 		node.key?.type === 'Identifier' &&
@@ -404,7 +460,9 @@ const printJSON: Printer<JSONNode>['print'] = (path, options, print, args) => {
 	) {
 		const literal = getPrintedString(printed);
 		const trimmed =
-			settings.jsonTrimValues === false || path.key === 'key'
+			settings.jsonTrimValues === false ||
+			(path.key === 'node' && settings[RANGE_IS_KEY] === true) ||
+			path.key === 'key'
 				? literal
 				: trimValue(literal, node, manifest);
 		const result =
