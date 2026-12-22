@@ -1,15 +1,10 @@
 import type { Parser, ParserOptions, Plugin, SupportOption } from 'prettier';
-import type {
-	ParserName,
-	ParseWithCompatibility,
-	PluginOptions,
-} from './types/index.d.ts';
+import type { ParserName, PluginOptions } from './types/index.d.ts';
 import { parsers as babelParsers } from 'prettier/plugins/babel';
 import * as pluginEstree from 'prettier/plugins/estree';
 import {
+	callPriorParser,
 	createPriorParserResolver,
-	PARSER_MARKER,
-	withPriorParserOptions,
 } from './plugin-hooks/index.ts';
 import printJSON, {
 	RANGE_IS_KEY,
@@ -36,24 +31,21 @@ const PLUGIN_ESTREE_JSON_FORMAT = 'prettier-plugin-json-jsonc.estree-json';
  * Creates a parser that defers to the prior compatible parser before Prettier’s
  * native parser.
  */
-function createParser(name: ParserName): Parser {
+function createParser(
+	name: ParserName
+): Parser & Required<Pick<Parser, 'preprocess'>> {
 	async function parse(
 		text: string,
 		options: ParserOptions
 	): Promise<unknown> {
-		const prior = await resolvePriorParser(options, 'parse');
+		const prior = await resolvePriorParser(options);
 
-		// `parse` can take options as its second or third argument.
-		const ast = await withPriorParserOptions(
+		const ast = await callPriorParser(
+			'parse',
+			text,
 			options,
 			prior,
-			(settings, parser, hook) =>
-				Reflect.apply(hook as ParseWithCompatibility, parser, [
-					text,
-					settings,
-					settings,
-				]),
-			(): unknown => babelParsers[name].parse(text, options)
+			babelParsers[name]
 		);
 
 		// Prettier copies these options when it reparses the selection. A key
@@ -72,28 +64,27 @@ function createParser(name: ParserName): Parser {
 		text: string,
 		options: ParserOptions
 	) => {
-		const prior = await resolvePriorParser(options, 'preprocess');
-		return (
-			(await withPriorParserOptions(
-				options,
-				prior,
-				(settings, parser, hook): Promise<string> | string =>
-					Reflect.apply(
-						hook as NonNullable<Parser['preprocess']>,
-						parser,
-						[text, settings]
-					)
-			)) ?? text
+		const prior = await resolvePriorParser(options);
+		const input = await callPriorParser(
+			'preprocess',
+			text,
+			options,
+			prior,
+			babelParsers[name]
 		);
+		return (input ?? text) as string;
 	};
 
+	// Distinct defaults let the resolver tell when an earlier parser explicitly
+	// chose the native location functions.
 	const parser = {
 		...babelParsers[name],
-		[PARSER_MARKER]: true,
 		astFormat:
 			name === 'json-stringify'
 				? PLUGIN_ESTREE_JSON_FORMAT
 				: PLUGIN_ESTREE_FORMAT,
+		locEnd: babelParsers[name].locEnd.bind(babelParsers[name]),
+		locStart: babelParsers[name].locStart.bind(babelParsers[name]),
 		parse,
 		preprocess,
 	};

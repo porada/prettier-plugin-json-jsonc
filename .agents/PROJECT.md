@@ -4,13 +4,15 @@ See [`AGENTS.md`](../AGENTS.md) for project instructions.
 
 ## Supported Scope
 
-In standalone, only JavaScript runtimes that provide `Object.hasOwn` and `Array.prototype.findLastIndex` are supported.
+Standalone formatting requires `Object.hasOwn`.
 
 In Node and standalone, the formatting guarantees apply when Prettier selects this plugin’s `json`, `jsonc`, or `json-stringify` parser. This plugin must be last among the plugins that register the selected parser name. Plugins that do not register that name can appear later in the plugin list. [Listing this plugin last](../README.md#usage) always satisfies this ordering condition.
 
 The plugin supports only one registration per formatting call. This limit covers repeated entries for the same object and separately loaded copies of any version.
 
-This plugin delegates only `parse` and `preprocess` to earlier parsers registered under the selected name. An earlier parser can supply `locStart` and `locEnd` for locating nodes during delegation and after a successful parse. It may also define other hooks, including `hasPragma` and `hasIgnorePragma`. Each such parser declares either Prettier’s native `astFormat` or this plugin’s `astFormat` for that name. Its hooks leave `options.plugins`, `options.parser`, and `options.astFormat` unchanged. Earlier plugins do not copy, inherit from, wrap, re-register, or call parsers or printers obtained from this plugin’s exports. Prettier’s own plugins can participate in this setup, including its ESTree plugin.
+The plugin delegates `preprocess` and `parse` to the nearest earlier parser registered under the selected name. Both hooks share that parser, even when it’s loaded lazily. If it omits `preprocess`, no earlier preprocessor runs. The plugin uses the earlier parser’s location functions during delegation and after a successful parse. See [Parser Composition](#parser-composition) for compatible AST formats.
+
+Earlier plugins must leave `options.plugins`, `options.parser`, and `options.astFormat` unchanged. They must not copy, inherit from, wrap, re-register, or call parsers or printers from this plugin. Prettier’s own plugins can participate, including its ESTree plugin.
 
 The guarantees cover the text Prettier formats. Ignored nodes, files skipped by pragma options, and text outside the range Prettier formats follow Prettier’s behavior. See [Range Formatting](#range-formatting) for the effect of formatting a range twice.
 
@@ -66,7 +68,9 @@ For example, adding this plugin after one that sets `bracketSpacing` to `false` 
 
 ### Parser Hooks
 
-When Prettier selects this plugin’s parser, `requirePragma` uses the native `hasPragma` result and `checkIgnorePragma` uses the native `hasIgnorePragma` result. Either option can therefore allow formatting that an earlier parser would skip or skip formatting it would allow. Prettier adds a marker with `insertPragma` only if `requirePragma` is disabled, the printer provides an insertion hook, and the native parser’s `hasPragma` returns `false`. For `jsonc`, Prettier can insert `@format` even when an earlier parser would recognize a custom marker. It reformats a leading `/** @custom */` docblock to include `@format` and adds a separate `/** @format */` above a leading `// @custom` line comment. For `json`, the native `hasPragma` always returns `true` and `hasIgnorePragma` always returns `false`, so both checks allow formatting and Prettier skips insertion. The native `json-stringify` printer has no insertion hook.
+Prettier uses the selected parser’s native `hasPragma` and `hasIgnorePragma` predicates. If an earlier parser omits either predicate or recognizes different markers, adding this plugin can allow formatting that `requirePragma` or `checkIgnorePragma` would have skipped, or skip a file that would have formatted.
+
+With `insertPragma` enabled and `requirePragma` disabled, Prettier adds a marker only if the printer can insert one and the native parser finds none. For `jsonc` it can add `@format` to a leading docblock or insert a separate docblock above a line comment. For `json` both checks always allow formatting and `hasPragma` always prevents insertion. The native `json-stringify` printer has no insertion hook.
 
 ### Printers
 

@@ -28,6 +28,18 @@ const plugin: Plugin = {
 	},
 };
 
+test('keeps Prettier’s layout when `jsonCollectionWrap` is absent', async () => {
+	const input = '{\n"foo":[1,2]}';
+	const { parsers, printers } = plugin;
+	const expected = await format(input, { parser: 'json' });
+	const output = await format(input, {
+		parser: 'json',
+		plugins: [{ parsers, printers }],
+	});
+
+	expect(output).toBe(expected);
+});
+
 test('expands non-empty arrays and objects', async () => {
 	const output = await format(
 		'{"foo":[1,2],"bar":/* Comment */{"baz":[3]},"qux":[],"quux":{}}',

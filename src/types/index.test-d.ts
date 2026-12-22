@@ -1,6 +1,9 @@
-import type { ParserOptions, Options as PrettierOptions } from 'prettier';
 import type {
-	ParserDelegation,
+	Parser,
+	ParserOptions,
+	Options as PrettierOptions,
+} from 'prettier';
+import type {
 	ParserHookName,
 	ParserInitializer,
 	ParserName,
@@ -11,13 +14,6 @@ import type {
 import { expectTypeOf, test } from 'vite-plus/test';
 
 test('exposes valid types', () => {
-	expectTypeOf<ParserDelegation>().toEqualTypeOf<{
-		hook: ParserHookName;
-		parserName: ParserName;
-		plugins: ParserOptions['plugins'];
-		resolveNext: () => Promise<ResolvedPriorParser | undefined>;
-	}>();
-
 	expectTypeOf<ParserHookName>().toEqualTypeOf<'parse' | 'preprocess'>();
 
 	expectTypeOf<ParserInitializer>().toBeFunction();
@@ -31,17 +27,13 @@ test('exposes valid types', () => {
 	expectTypeOf<PluginWithParsers>().toBeObject();
 	expectTypeOf<PluginWithParsers>().toHaveProperty('parsers');
 
-	expectTypeOf<ResolvedPriorParser>().toBeObject();
-	expectTypeOf<
-		Pick<ResolvedPriorParser, 'delegation' | 'entryOptions'>
-	>().toEqualTypeOf<{
-		delegation: ParserDelegation;
-		entryOptions: Pick<ParserOptions, 'locEnd' | 'locStart' | 'plugins'>;
+	expectTypeOf<ResolvedPriorParser>().toEqualTypeOf<{
+		active: boolean;
+		locEnd: Parser['locEnd'] | undefined;
+		locStart: Parser['locStart'] | undefined;
+		parser: Parser;
+		plugins: ParserOptions['plugins'];
 	}>();
-	expectTypeOf<ResolvedPriorParser>().toHaveProperty('lifecycleState');
-	expectTypeOf<ResolvedPriorParser>().toHaveProperty('parser');
-	expectTypeOf<ResolvedPriorParser>().toHaveProperty('plugins');
-	expectTypeOf<ResolvedPriorParser['shouldSkip']>().toBeFunction();
 });
 
 test('extends Prettier’s `Options`', () => {
