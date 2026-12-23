@@ -24,6 +24,7 @@ test('exposes correct public API', () => {
 	expect(pluginJSON.parsers).toHaveProperty('json');
 	expect(pluginJSON.parsers).toHaveProperty('json-stringify');
 	expect(pluginJSON.parsers).toHaveProperty('jsonc');
+	expect(pluginJSON.printers).not.toHaveProperty('estree');
 	expect(pluginJSON.printers).not.toHaveProperty('estree-json');
 	expect(pluginJSON.printers).toHaveProperty(
 		'prettier-plugin-json-jsonc.estree'
@@ -540,6 +541,29 @@ ${selectedInput},
 			);
 		});
 
+		test('preserves spaces in a key selected from the start of brace-free input', async () => {
+			const input = ' " foo ": 1 ';
+			const native = pluginBabel.parsers[parser];
+			const prior: Parser = {
+				...native,
+				parse(text, options) {
+					// Replace the outer spaces with braces to preserve offsets.
+					return native.parse(
+						text === input ? `{${text.trim()}}` : text,
+						options
+					);
+				},
+			};
+			const options = {
+				parser,
+				plugins: [{ parsers: { [parser]: prior } }, pluginJSON],
+				rangeStart: 0,
+				rangeEnd: 8,
+			};
+
+			await expect(format(input, options)).resolves.toBe(input);
+		});
+
 		test('uses the printer’s key bounds when a parser excludes the quotes', async () => {
 			const native = pluginBabel.parsers[parser];
 			const prior: Plugin = {
@@ -616,33 +640,38 @@ ${selectedInput},
 			}
 		);
 
-		test('trims and escapes ESTree `Literal` nodes from an earlier parser', async () => {
-			const input = '" foo\u200B "';
-			const priorParser: Parser = {
-				...pluginBabel.parsers[parser],
-				parse(text) {
-					const raw = text.trim().replace('foo', 'bar');
+		test.each([
+			['string', '" foo\u200B "', 'foo', 'bar', '"bar\\u200b"'],
+			['number', '1', '1', '2', '2'],
+		])(
+			'formats a %s supplied as an ESTree `Literal` by an earlier parser',
+			async (_, input, from, to, expected) => {
+				const priorParser: Parser = {
+					...pluginBabel.parsers[parser],
+					parse(text) {
+						const raw = text.trim().replace(from, to);
 
-					return {
-						type: 'JsonRoot',
-						range: [0, raw.length],
-						node: {
-							type: 'Literal',
-							start: 0,
-							end: raw.length,
-							raw,
-							value: JSON.parse(raw),
-						},
-					};
-				},
-			};
-			const priorPlugin = { parsers: { [parser]: priorParser } };
-			const options = { parser, plugins: [priorPlugin, pluginJSON] };
-			const output = await format(input, options);
+						return {
+							type: 'JsonRoot',
+							range: [0, raw.length],
+							node: {
+								type: 'Literal',
+								start: 0,
+								end: raw.length,
+								raw,
+								value: JSON.parse(raw),
+							},
+						};
+					},
+				};
+				const priorPlugin = { parsers: { [parser]: priorParser } };
+				const options = { parser, plugins: [priorPlugin, pluginJSON] };
+				const output = await format(input, options);
 
-			expect(output).toBe('"bar\\u200b"\n');
-			await expect(format(output, options)).resolves.toBe(output);
-		});
+				expect(output).toBe(`${expected}\n`);
+				await expect(format(output, options)).resolves.toBe(output);
+			}
+		);
 
 		test('expands arrays the same way in Node and standalone with only this plugin', async () => {
 			const options = {
@@ -1100,18 +1129,9 @@ test('keeps another plugin’s `estree-json` printer for unrelated parsers', asy
 	expect(output).toBe(expectedOutput);
 });
 
-test.each([
-	[
-		'a copied printer map',
-		[{ ...pluginJSON, printers: { ...pluginJSON.printers } }],
-	],
-	[
-		'separately registered printers',
-		[{ printers: pluginJSON.printers }, { parsers: pluginJSON.parsers }],
-	],
-] as const)(
-	'keeps native `json-stringify` output for a wrapper with %s',
-	async (_, wrapperPlugins) => {
+test.each(['before', 'after'])(
+	'keeps native `json-stringify` output with a custom printer %s this plugin',
+	async (order) => {
 		const printerPlugin: Plugin = {
 			printers: {
 				'estree-json': {
@@ -1123,7 +1143,10 @@ test.each([
 		const input = '{"bar":[1]}';
 		const options = {
 			parser: 'json-stringify',
-			plugins: [...wrapperPlugins, printerPlugin],
+			plugins:
+				order === 'before'
+					? [printerPlugin, pluginJSON]
+					: [pluginJSON, printerPlugin],
 		};
 
 		const expectedOutput = await format(input, {
@@ -1133,7 +1156,7 @@ test.each([
 		const standaloneOutput = await standaloneFormat(input, options);
 
 		expect(output).toBe(expectedOutput);
-		expect(standaloneOutput).toBe(expectedOutput);
+		expect(standaloneOutput).toBe(output);
 	}
 );
 

@@ -239,6 +239,15 @@ test.each([
 	await expect(format(output, options)).resolves.toBe(output);
 });
 
+test('trims spaces beside `U+2028` and `U+2029` line continuations', async () => {
+	const input = '"\\\u2028  foo  \\\u2029"';
+	const options = { parser: 'json', plugins: [plugin] };
+	const output = await format(input, options);
+
+	expect(output).toBe('"\\\u2028foo\\\u2029"\n');
+	await expect(format(output, options)).resolves.toBe(output);
+});
+
 test('preserves line continuations beside literal and escaped spaces', async () => {
 	const input = '"  \\\n foo\\u0020\\\n"';
 	const options = { parser: 'json', plugins: [plugin] };
