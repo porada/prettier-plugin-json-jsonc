@@ -490,6 +490,19 @@ ${selectedInput},
 		await expect(format(unescaped, disabled)).resolves.toBe(unescaped);
 	});
 
+	if (parser !== 'json-stringify') {
+		test('preserves comments around an unquoted key when escaping it', async () => {
+			const input = '{/* Comment 1 */ foo\u3164 /* Comment 2 */ : 1}';
+			const options = { parser, plugins: [pluginJSON] };
+			const output = await format(input, options);
+
+			expect(output).toBe(
+				'{ /* Comment 1 */ "foo\\u3164" /* Comment 2 */: 1 }\n'
+			);
+			await expect(format(output, options)).resolves.toBe(output);
+		});
+	}
+
 	test('trims and escapes a root string in Node and standalone with only this plugin', async () => {
 		const input = '" foo\u2009bar "';
 		const options = { parser, plugins: [pluginJSON] };
@@ -609,7 +622,7 @@ ${selectedInput},
 
 		test.each([
 			{
-				input: '{"qux":[{ " foo " /* bar */ : " baz " }]}',
+				input: '{"foo":[{ " bar " /* Comment */ : " baz " }]}',
 				rangeStart: 12,
 				rangeEnd: 13,
 				selection: 'part of a nested key',
@@ -753,7 +766,7 @@ ${selectedInput},
 		});
 
 		test('keeps the closing bracket after a dangling line comment', async () => {
-			const input = '{"foo":[,// Comment\n],"baz":1}';
+			const input = '{"foo":[,// Comment\n],"bar":1}';
 			const options = {
 				jsonCollectionWrap: 'collapse' as const,
 				parser,
@@ -783,10 +796,13 @@ ${selectedInput},
 				parser,
 				plugins: [prior, pluginJSON],
 			};
-			const expected = await format(input, { parser, plugins: [prior] });
+			const expectedOutput = await format(input, {
+				parser,
+				plugins: [prior],
+			});
 			const output = await format(input, options);
 
-			expect(output).toBe(expected);
+			expect(output).toBe(expectedOutput);
 			await expect(format(output, options)).resolves.toBe(output);
 		});
 
@@ -830,7 +846,7 @@ ${selectedInput},
 			],
 		])(
 			'collapses a nested array with a line comment %s it',
-			async (_, input, expected) => {
+			async (_, input, expectedOutput) => {
 				const options = {
 					jsonCollectionWrap: 'collapse' as const,
 					parser,
@@ -838,7 +854,7 @@ ${selectedInput},
 				};
 				const output = await format(input, options);
 
-				expect(output).toBe(expected);
+				expect(output).toBe(expectedOutput);
 				await expect(format(output, options)).resolves.toBe(output);
 			}
 		);

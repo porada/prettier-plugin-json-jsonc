@@ -543,13 +543,13 @@ test('shares the nearest lazy parser across both hooks', async () => {
 	const lazyPlugin = { parsers: { json: initialize } } as unknown as Plugin;
 	const options = { parser: 'json', plugins: [lazyPlugin, pluginJSON] };
 
-	const expected = await format(TEST_JSON, {
+	const expectedOutput = await format(TEST_JSON, {
 		...options,
 		plugins: [pluginJSON],
 	});
 	const output = await format(TEST_JSON, options);
 
-	expect(output).toBe(expected);
+	expect(output).toBe(expectedOutput);
 	expect(initialize).toHaveBeenCalledTimes(1);
 	expect(preprocess).toHaveBeenCalledTimes(1);
 	expect(parse).toHaveBeenCalledTimes(1);
@@ -582,13 +582,13 @@ test('stops at the nearest parser even when it omits `preprocess`', async () => 
 	};
 	const options = { parser: 'json', plugins: [first, nearest, pluginJSON] };
 
-	const expected = await format(TEST_JSON, {
+	const expectedOutput = await format(TEST_JSON, {
 		...options,
 		plugins: [pluginJSON],
 	});
 	const output = await format(TEST_JSON, options);
 
-	expect(output).toBe(expected);
+	expect(output).toBe(expectedOutput);
 	expect(preprocess).not.toHaveBeenCalled();
 	expect(parse).toHaveBeenCalledTimes(1);
 });
@@ -625,18 +625,52 @@ test('uses location functions the earlier parser changes during preprocessing', 
 		parser: 'json',
 		plugins: [{ parsers: { json: prior } }, pluginJSON],
 	};
-	const expected = await format(TEST_JSON, {
+	const expectedOutput = await format(TEST_JSON, {
 		...options,
 		plugins: [pluginJSON],
 	});
 	const output = await format(TEST_JSON, options);
 
-	expect(output).toBe(expected);
+	expect(output).toBe(expectedOutput);
 	expect(parse).toHaveBeenCalledTimes(1);
 });
 
+test('initializes a separate lazy parser when Prettier reparses a selection', async () => {
+	const input = '{"foo":[1,2],"bar":[3,4]}';
+	const initialize = vi.fn(() => ({
+		...babelParsers.json,
+		parse: vi.fn(babelParsers.json.parse),
+		preprocess: vi.fn((text: string) => text),
+	}));
+	const prior = { parsers: { json: initialize } } as unknown as Plugin;
+	const options = {
+		parser: 'json',
+		rangeStart: input.indexOf('['),
+		rangeEnd: input.indexOf(']') + 1,
+	};
+	const expectedOutput = await format(input, {
+		...options,
+		plugins: [pluginJSON],
+	});
+
+	const output = await format(input, {
+		...options,
+		plugins: [prior, pluginJSON],
+	});
+
+	expect(output).toBe(expectedOutput);
+	expect(initialize).toHaveBeenCalledTimes(2);
+
+	for (const result of initialize.mock.results) {
+		assert(result.type === 'return');
+
+		expect(result.value.preprocess).toHaveBeenCalledTimes(1);
+		expect(result.value.parse).toHaveBeenCalledTimes(1);
+	}
+});
+
 test('keeps location overrides when Prettier reparses a selection', async () => {
-	const input = '{"foo":[1, /* comment */ 2],"bar":[3,4]}';
+	const input = '{"foo":[1, /* Comment */ 2],"bar":[3,4]}';
 	const { locEnd, locStart } = babelParsers.json;
 	const selectedLocations = vi.fn();
 	const parse = vi.fn((text: string, options: ParserOptions) => {
@@ -659,13 +693,13 @@ test('keeps location overrides when Prettier reparses a selection', async () => 
 		rangeStart: input.indexOf('['),
 		rangeEnd: input.indexOf(']') + 1,
 	};
-	const expected = await format(input, options);
+	const expectedOutput = await format(input, options);
 	const output = await format(input, {
 		...options,
 		plugins: [prior, pluginJSON],
 	});
 
-	expect(output).toBe(expected);
+	expect(output).toBe(expectedOutput);
 	expect(parse).toHaveBeenCalledTimes(2);
 	expect(selectedLocations).toHaveBeenCalledExactlyOnceWith(locEnd, locStart);
 });

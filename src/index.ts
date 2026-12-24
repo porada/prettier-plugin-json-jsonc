@@ -34,8 +34,8 @@ const PLUGIN_ESTREE_FORMAT = 'prettier-plugin-json-jsonc.estree';
 const PLUGIN_ESTREE_JSON_FORMAT = 'prettier-plugin-json-jsonc.estree-json';
 
 /**
- * Creates a parser that defers to the prior compatible parser before Prettier’s
- * native parser.
+ * Creates a parser that delegates to the nearest earlier parser or, if none
+ * exists, to Prettier’s native parser. It rejects incompatible AST formats.
  */
 function createParser(
 	name: ParserName

@@ -31,13 +31,13 @@ const plugin: Plugin = {
 test('keeps Prettier’s layout when `jsonCollectionWrap` is absent', async () => {
 	const input = '{\n"foo":[1,2]}';
 	const { parsers, printers } = plugin;
-	const expected = await format(input, { parser: 'json' });
+	const expectedOutput = await format(input, { parser: 'json' });
 	const output = await format(input, {
 		parser: 'json',
 		plugins: [{ parsers, printers }],
 	});
 
-	expect(output).toBe(expected);
+	expect(output).toBe(expectedOutput);
 });
 
 test('expands non-empty arrays and objects', async () => {
@@ -185,18 +185,33 @@ test('preserves numeric flag tags and four-character subdivision suffixes', asyn
 	await expect(format(subdivision, options)).resolves.toBe(subdivision);
 });
 
-test('escapes flag tags with a five-character suffix', async () => {
-	const input =
-		'"\u{1F3F4}\u{E0067}\u{E0062}\u{E0061}\u{E0062}\u{E0063}\u{E0064}\u{E0065}\u{E007F}"';
-	const options = { parser: 'json', plugins: [plugin] };
-	const output = await format(input, options);
+test.each([
+	{
+		condition: 'a five-character suffix',
+		input: '"\u{1F3F4}\u{E0067}\u{E0062}\u{E0061}\u{E0062}\u{E0063}\u{E0064}\u{E0065}\u{E007F}"',
+		output: '"\u{1F3F4}\\udb40\\udc67\\udb40\\udc62\\udb40\\udc61\\udb40\\udc62\\udb40\\udc63\\udb40\\udc64\\udb40\\udc65\\udb40\\udc7f"\n',
+	},
+	{
+		condition: 'a missing subdivision',
+		input: '"\u{1F3F4}\u{E0067}\u{E0062}\u{E007F}"',
+		output: '"\u{1F3F4}\\udb40\\udc67\\udb40\\udc62\\udb40\\udc7f"\n',
+	},
+	{
+		condition: 'a two-digit region',
+		input: '"\u{1F3F4}\u{E0034}\u{E0031}\u{E007F}"',
+		output: '"\u{1F3F4}\\udb40\\udc34\\udb40\\udc31\\udb40\\udc7f"\n',
+	},
+])(
+	'escapes flag tags with $condition',
+	async ({ input, output: expectedOutput }) => {
+		const options = { parser: 'json', plugins: [plugin] };
+		const output = await format(input, options);
 
-	expect(output).toBe(
-		'"\u{1F3F4}\\udb40\\udc67\\udb40\\udc62\\udb40\\udc61\\udb40\\udc62\\udb40\\udc63\\udb40\\udc64\\udb40\\udc65\\udb40\\udc7f"\n'
-	);
-	await expect(format(output, options)).resolves.toBe(output);
-	expect(JSON.parse(output)).toBe(JSON.parse(input));
-});
+		expect(output).toBe(expectedOutput);
+		await expect(format(output, options)).resolves.toBe(output);
+		expect(JSON.parse(output)).toBe(JSON.parse(input));
+	}
+);
 
 test('escapes stray tags after a black flag', async () => {
 	const input = '"\u{1F3F4}\u{E0020}\u{E007F}"';
@@ -219,7 +234,8 @@ test('escapes the combining grapheme joiner and Khmer inherent vowels', async ()
 });
 
 test('preserves joiners, non-joiners, variation selectors, and combining accents', async () => {
-	const input = '"👩\u200D💻 \u200C ❤\uFE0F e\u0301"\n';
+	const input =
+		'"👩\u200D💻 \u200C ❤\uFE0F \u1820\u180B 葛\u{E0100} e\u0301"\n';
 
 	await expect(
 		format(input, { parser: 'json', plugins: [plugin] })
