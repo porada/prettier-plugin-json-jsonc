@@ -12,6 +12,8 @@ The plugin supports only one registration per formatting call. This limit covers
 
 The plugin delegates `preprocess` and `parse` to the nearest earlier parser registered under the selected name. Both hooks share that parser, even when it’s loaded lazily. If it omits `preprocess`, no earlier preprocessor runs. The plugin uses the earlier parser’s location functions during delegation and after a successful parse. See [Parser Composition](#parser-composition) for compatible AST formats.
 
+Formatting guarantees apply to JSON expression trees, returned directly or in a root node’s `node` field. A matching `astFormat` alone doesn’t guarantee that shape. For example, a JavaScript parser can read a root string as a directive in a program. The string options can skip that directive.
+
 Earlier plugins must leave `options.plugins`, `options.parser`, and `options.astFormat` unchanged. They must not copy, inherit from, wrap, re-register, or call parsers or printers from this plugin. Prettier’s own plugins can participate, including its ESTree plugin.
 
 The guarantees cover the text Prettier formats. Ignored nodes, files skipped by pragma options, and text outside the range Prettier formats follow Prettier’s behavior. See [Range Formatting](#range-formatting) for the effect of formatting a range twice.
@@ -27,6 +29,8 @@ When Prettier formats a template literal as embedded code, the embedded printer 
 ### Array Sorting
 
 An earlier plugin can sort strings before `jsonTrimValues` trims them. This applies to `prettier-plugin-sort-json` with `jsonSortArrays: true` and to `prettier-plugin-pkg` when sorting string arrays such as `files` and `bundledDependencies` in `package.json`. For example, `["a"," b"]` becomes `["b", "a"]` on the first pass and `["a", "b"]` on the second. Setting `jsonTrimValues: false` avoids this change. `prettier-plugin-pkg` always sorts `files`.
+
+In `files`, `prettier-plugin-pkg` keeps only the last `README` or `README.md` entry and the last `LICENSE` entry, ignoring case. Trimming can expose a collision on the next pass. For example, `[" README ", "README.md"]` becomes `["README", "README.md"]` and then `["README.md"]`. Setting `jsonTrimValues: false` prevents trimming from creating the collision.
 
 ### Collection Wrapping
 
@@ -46,7 +50,7 @@ Each nested array or object adds a call to the plugin’s wrapper around Prettie
 
 ### Option Definitions
 
-Prettier takes each option’s default and accepted values from the last plugin to define it, across languages. For standalone formatting, this plugin exports Prettier’s `bracketSpacing`, `objectWrap`, and `trailingComma` definitions alongside [its own options](../README.md#options). It can replace an earlier plugin’s defaults or exclude its extra choices. A later plugin can replace these definitions even if it registers no JSON parser.
+Prettier uses the last plugin’s definition of each option across languages unless Prettier core defines it. For standalone formatting, this plugin exports Prettier’s `bracketSpacing`, `objectWrap`, and `trailingComma` definitions alongside [its own options](../README.md#options). It can replace an earlier plugin’s defaults or exclude its extra choices. A later plugin can replace these definitions even if it registers no JSON parser.
 
 ### Parser Hooks
 

@@ -112,10 +112,11 @@ function assertCompatibleParser(
 }
 
 /**
- * Adjusts the shared options in place for the earlier parser’s hook, then
- * restores the plugin list and AST format. Restores each location function
- * unless the hook changed it or parsing succeeded. Explicit overrides carry
- * over to the next hook.
+ * Adjusts the shared options in place before calling the earlier parser’s hook.
+ * Restores the plugin list and AST format even if the hook throws.
+ *
+ * Each location function reverts unless the hook changes it or parsing
+ * succeeds. Explicit overrides carry over between hooks.
  */
 export async function callPriorParser(
 	name: ParserHookName,

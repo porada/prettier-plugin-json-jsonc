@@ -14,7 +14,7 @@ type JSONNode = {
 
 type RangeNode = {
 	elements?: unknown[];
-	properties?: Array<{ key: unknown; value: RangeNode }>;
+	properties?: Array<{ key: unknown; value: unknown }>;
 };
 
 export const RANGE_IS_KEY = Symbol('range-is-key');
@@ -71,14 +71,23 @@ export function rangeStartsInKey(
 	const selection = text.slice(rangeStart, rangeEnd);
 	const first = selection.search(/\S/);
 	const start = first < 0 ? rangeStart : rangeStart + first;
+
 	const contains = (node: unknown) =>
 		locStart(node) <= start && start < locEnd(node);
 
-	let { node } = ast as { node?: RangeNode };
+	const root = ast as { node?: unknown; type: string };
+
+	// Prefer a bare container even if it carries unrelated `node` metadata.
+	let node =
+		root.type === 'ArrayExpression' || root.type === 'ObjectExpression'
+			? ast
+			: root.node;
 
 	while (node) {
-		if (node.properties) {
-			const property = node.properties.find(contains);
+		const { elements, properties } = node as RangeNode;
+
+		if (properties) {
+			const property = properties.find(contains);
 
 			if (!property) {
 				return false;
@@ -90,9 +99,8 @@ export function rangeStartsInKey(
 
 			node = property.value;
 		} else {
-			node = node.elements?.find(
-				(element): element is RangeNode =>
-					element !== null && contains(element)
+			node = elements?.find(
+				(element) => element !== null && contains(element)
 			);
 		}
 	}
@@ -152,17 +160,24 @@ function escapeIdentifierKey(printed: Doc, name: string): Doc {
 }
 
 /**
- * Reassembles literals the ESTree printer splits at line breaks. The manifest
- * printer already returns a single string.
+ * Reassembles literals the ESTree printer splits at line breaks. Returns
+ * `undefined` if the output contains more than text and literal line breaks.
  */
-function getPrintedString(printed: Doc): string {
-	if (typeof printed === 'string') {
-		return printed;
+function getPrintedString(printed: Doc): string | undefined {
+	let literal = '';
+
+	for (const part of Array.isArray(printed) ? printed : [printed]) {
+		if (typeof part === 'string') {
+			literal += part;
+		} else if (isHardline(part, true)) {
+			literal += '\n';
+		} else {
+			// Replacing a nested document with a newline can erase the string.
+			return undefined;
+		}
 	}
 
-	return (printed as Doc[])
-		.map((part) => (typeof part === 'string' ? part : '\n'))
-		.join('');
+	return literal;
 }
 
 /**
@@ -272,9 +287,9 @@ function mapNativeContainerGroup(
 }
 
 /**
- * Recognizes a `hardline` by its non-literal hard line and `breakParent`.
+ * Matches `hardline` by default and `literalline` if `literal` is true.
  */
-function isHardline(currentDoc: Doc | undefined): boolean {
+function isHardline(currentDoc: Doc | undefined, literal = false): boolean {
 	if (!Array.isArray(currentDoc) || currentDoc.length !== 2) {
 		return false;
 	}
@@ -286,7 +301,7 @@ function isHardline(currentDoc: Doc | undefined): boolean {
 		!Array.isArray(line) &&
 		line.type === 'line' &&
 		line.hard === true &&
-		line.literal !== true &&
+		(line.literal ?? false) === literal &&
 		typeof breakParent === 'object' &&
 		!Array.isArray(breakParent) &&
 		breakParent.type === 'break-parent'
@@ -340,7 +355,7 @@ function softenBlankLineSeparators(entries: Doc[], groupId: symbol): Doc {
 						index % 2 === 1 &&
 						Array.isArray(part) &&
 						part.length === 2 &&
-						part.every(isHardline)
+						part.every((line) => isHardline(line))
 					) {
 						return doc.builders.ifBreak(
 							[
@@ -451,9 +466,15 @@ const printJSON: Printer<JSONNode>['print'] = (path, options, print, args) => {
 			typeof node.value === 'string')
 	) {
 		const literal = getPrintedString(printed);
+
+		if (literal === undefined) {
+			return printed;
+		}
+
 		const trimmed =
 			settings.jsonTrimValues === false ||
-			(path.key === 'node' && settings[RANGE_IS_KEY] === true) ||
+			((path.isRoot || path.key === 'node') &&
+				settings[RANGE_IS_KEY] === true) ||
 			path.key === 'key'
 				? literal
 				: trimValue(literal, node, manifest);

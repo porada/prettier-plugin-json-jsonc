@@ -2,6 +2,7 @@ import type { Parser, Plugin, Printer, SupportOption } from 'prettier';
 import type { PluginOptions } from './index.ts';
 import { format, formatWithCursor } from 'prettier';
 import * as pluginSortJSON from 'prettier-plugin-sort-json';
+import * as pluginAcorn from 'prettier/plugins/acorn';
 import * as pluginBabel from 'prettier/plugins/babel';
 import * as pluginEstree from 'prettier/plugins/estree';
 import { format as standaloneFormat } from 'prettier/standalone';
@@ -577,6 +578,95 @@ ${selectedInput},
 			await expect(format(input, options)).resolves.toBe(input);
 		});
 
+		test.each([
+			{
+				shape: 'bare array',
+				input: '[{" foo ":" foo "}]',
+				output: '[{" foo ":"foo"}]',
+			},
+			{
+				shape: 'bare object',
+				input: '{" foo ":" foo ","foo":2}',
+				output: '{" foo ":"foo","foo":2}',
+			},
+			{
+				shape: 'wrapped object',
+				input: '{" foo ":" foo ","foo":2}',
+				output: '{" foo ":"foo","foo":2}',
+			},
+		])(
+			'preserves selected keys and trims selected values in a $shape',
+			async ({ input, output, shape }) => {
+				const native = pluginBabel.parsers[parser];
+				const bare: Parser = {
+					...native,
+					async parse(text, options) {
+						const root = await native.parse(text, options);
+
+						// A bare expression can use `node` for metadata.
+						return {
+							...root.node,
+							node: {
+								type: 'NumericLiteral',
+								value: 1,
+							},
+						};
+					},
+				};
+				const prior =
+					shape === 'wrapped object'
+						? pluginBabel.parsers.__js_expression
+						: bare;
+				const start = input.indexOf('" foo "');
+				const key = {
+					parser,
+					plugins: [{ parsers: { [parser]: prior } }, pluginJSON],
+					rangeStart: start,
+					rangeEnd: start + 7,
+				};
+				const value = {
+					...key,
+					rangeStart: start + 8,
+					rangeEnd: start + 15,
+				};
+				const selectedKey = await format(input, key);
+				const selectedValue = await format(input, value);
+
+				expect(selectedKey).toBe(input);
+				expect(selectedValue).toBe(output);
+				await expect(standaloneFormat(input, key)).resolves.toBe(
+					selectedKey
+				);
+				await expect(standaloneFormat(input, value)).resolves.toBe(
+					selectedValue
+				);
+			}
+		);
+
+		test('preserves a string literal when the printer wraps it in parentheses', async () => {
+			const native = pluginAcorn.parsers.acorn;
+			const prior: Parser = {
+				...native,
+				async parse(text, options) {
+					const program = await native.parse(text, options);
+					delete program.body[0].directive;
+					return program;
+				},
+			};
+			const input = '"foo"';
+			const earlier = { parsers: { [parser]: prior } };
+			const options = { parser, plugins: [earlier, pluginJSON] };
+			const expectedOutput = await format(input, {
+				parser,
+				plugins: [earlier],
+			});
+			const output = await format(input, options);
+
+			expect(expectedOutput).toBe('("foo");\n');
+			expect(output).toBe(expectedOutput);
+			await expect(format(output, options)).resolves.toBe(output);
+		});
+
 		test('uses the printer’s key bounds when a parser excludes the quotes', async () => {
 			const native = pluginBabel.parsers[parser];
 			const prior: Plugin = {
@@ -1003,6 +1093,26 @@ ${selectedInput},
 	});
 
 	if (parser === 'jsonc') {
+		test('uses the empty string returned by an earlier preprocessor', async () => {
+			const input = '// Comment\n';
+			const prior: Plugin = {
+				parsers: {
+					jsonc: {
+						...pluginBabel.parsers.jsonc,
+						preprocess: () => '',
+					},
+				},
+			};
+			const expectedOutput = await format(input, {
+				parser,
+				plugins: [prior],
+			});
+
+			await expect(
+				format(input, { parser, plugins: [prior, pluginJSON] })
+			).resolves.toBe(expectedOutput);
+		});
+
 		test('preserves comment-only files', async () => {
 			const input = '// Comment\n';
 
