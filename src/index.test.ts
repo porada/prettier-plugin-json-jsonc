@@ -167,6 +167,18 @@ describe.each(TESTS)('%s', (_, parser, input) => {
 		expect(cursorOffset).toBe(formatted.indexOf('bar') + 2);
 	});
 
+	if (parser === 'json-stringify') {
+		test('matches Prettier’s cursor position before an array element', async () => {
+			const input = '[1]';
+			const options = { cursorOffset: 1, parser };
+			const expectedOutput = await formatWithCursor(input, options);
+
+			await expect(
+				formatWithCursor(input, { ...options, plugins: [pluginJSON] })
+			).resolves.toStrictEqual(expectedOutput);
+		});
+	}
+
 	test('respects `endOfLine`', async () => {
 		const options = {
 			endOfLine: 'crlf' as const,

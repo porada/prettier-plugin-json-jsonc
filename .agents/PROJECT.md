@@ -42,7 +42,7 @@ On a second whole-file pass with the same options, a change in wrapping under `c
 
 ### Cursor Positions
 
-Prettier maps the cursor by comparing the original and printed text. With `jsonEscapeInvisibleCharacters` enabled, a cursor immediately after a character can land before its escape, such as `\u00a0` for a non-breaking space.
+Prettier maps the cursor by comparing the original and printed text. With `jsonEscapeInvisibleCharacters` enabled, a cursor after an invisible character can land before or inside its escape, such as `\u00a0` for a non-breaking space. The cursor can shift even when other characters separate it from the invisible character.
 
 ### Nesting Depth
 
