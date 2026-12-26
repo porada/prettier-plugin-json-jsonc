@@ -1,5 +1,6 @@
 import type { Parser, ParserOptions, Plugin } from 'prettier';
 
+/* oxlint-disable-next-line typescript/consistent-type-definitions */
 export interface PluginOptions {
 	/**
 	 * Choose how arrays with items and objects with properties wrap. `collapse`
@@ -27,6 +28,7 @@ export interface PluginOptions {
 }
 
 declare module 'prettier' {
+	/* oxlint-disable-next-line typescript/consistent-type-definitions, typescript/no-empty-object-type */
 	interface Options extends PluginOptions {}
 }
 

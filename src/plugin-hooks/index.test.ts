@@ -1,5 +1,5 @@
 import type { Parser, ParserOptions, Plugin } from 'prettier';
-import type { ParserHookName } from '../types/index.d.ts';
+import type { ParserHookName } from '../types/index.ts';
 import { format, formatWithCursor } from 'prettier';
 import { parsers as babelParsers } from 'prettier/plugins/babel';
 import { printers as estreePrinters } from 'prettier/plugins/estree';

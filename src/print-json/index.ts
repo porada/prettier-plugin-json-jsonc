@@ -1,5 +1,5 @@
 import type { Doc, ParserOptions, Printer } from 'prettier';
-import type { PluginOptions } from '../types/index.d.ts';
+import type { PluginOptions } from '../types/index.ts';
 import { doc } from 'prettier';
 import { printers as estreePrinters } from 'prettier/plugins/estree';
 

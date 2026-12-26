@@ -9,7 +9,7 @@
 
 - **Disclosure:** The repository is public and open source.
 - **Accepted limitations:** Record a shortfall as an [accepted limitation](.agents/PROJECT.md#accepted-limitations) only if it occurs within the [supported scope](.agents/PROJECT.md#supported-scope).
-- **Option documentation:** The `PluginOptions` block in the [README](README.md#options) mirrors the JSDoc on [`PluginOptions`](src/types/index.d.ts). Update both in the same change.
+- **Option documentation:** The `PluginOptions` block in the [README](README.md#options) mirrors the JSDoc on [`PluginOptions`](src/types/index.ts). Update both in the same change.
 
 ## Review Formatting Behavior
 

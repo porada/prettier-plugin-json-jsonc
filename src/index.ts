@@ -5,7 +5,7 @@ import type {
 	Plugin,
 	SupportOption,
 } from 'prettier';
-import type { ParserName, PluginOptions } from './types/index.d.ts';
+import type { ParserName, PluginOptions } from './types/index.ts';
 import { parsers as babelParsers } from 'prettier/plugins/babel';
 import * as pluginEstree from 'prettier/plugins/estree';
 import {
