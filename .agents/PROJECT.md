@@ -10,7 +10,7 @@ In Node and standalone, the formatting guarantees apply when Prettier selects th
 
 The plugin supports only one registration per formatting call. This limit covers repeated entries for the same object and separately loaded copies of any version.
 
-The plugin delegates `preprocess` and `parse` to the nearest earlier parser registered under the selected name. Both hooks share that parser, even when it’s loaded lazily. If it omits `preprocess`, no earlier preprocessor runs. The plugin uses the earlier parser’s location functions during delegation and after a successful parse. See [Parser Composition](#parser-composition) for compatible AST formats.
+The plugin delegates `preprocess` and `parse` to the nearest earlier parser registered under the selected name. Both hooks share that parser, even when it’s loaded lazily. If it omits `preprocess`, no earlier preprocessor runs. By default, the plugin uses the earlier parser’s location functions during delegation and after a successful parse. An override of `options.locStart` or `options.locEnd` takes precedence and carries over between hooks. See [Parser Composition](#parser-composition) for compatible AST formats.
 
 Formatting guarantees apply to JSON expression trees, returned directly or in a root node’s `node` field. A matching `astFormat` alone doesn’t guarantee that shape. For example, a JavaScript parser can read a root string as a directive in a program. The string options can skip that directive.
 
