@@ -11,9 +11,11 @@ import type {
 const EXPAND_JSON_PARSER_DELEGATION = Symbol.for(
 	'prettier-plugin-expand-json.parser-delegation'
 );
+
 const EXPAND_JSON_PARSER_MARKER = Symbol.for(
 	'prettier-plugin-expand-json.parser'
 );
+
 const EXPAND_JSON_PARSER_ORIGIN = Symbol.for(
 	'prettier-plugin-expand-json.parser-origin'
 );

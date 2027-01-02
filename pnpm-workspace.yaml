@@ -15,21 +15,11 @@ minimumReleaseAgeExclude:
   - prettier
 
 overrides:
-  prettier-plugin-expand-json: link:.
+  eslint:peer: '-'
   vite-plus>oxfmt: '-'
   vite-plus>oxlint: latest
   vite-plus>tsrs: latest
 
-peerDependencyRules:
-  allowAny:
-    - typescript
-  ignoreMissing:
-    - eslint
-    - vitest
-
 strictPeerDependencies: true
 
 trustPolicy: no-downgrade
-
-trustPolicyExclude:
-  - tsrs

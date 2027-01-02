@@ -289,7 +289,7 @@ ${selectedInput},
 		expect(output).toMatchSnapshot();
 	});
 
-	test('works with other plugins', async () => {
+	test('formats output from other plugins’ parser hooks', async () => {
 		const testPlugin: Plugin = {
 			parsers: {
 				[parser]: {
@@ -316,7 +316,7 @@ ${selectedInput},
 		expect(output).toMatchSnapshot();
 	});
 
-	test('handles empty files', async () => {
+	test('formats newline-only files as empty', async () => {
 		const input = '\n';
 
 		const output = await format(input, {

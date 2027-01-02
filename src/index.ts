@@ -11,6 +11,7 @@ import {
 import printExpandedJSON from './print-expanded-json/index.ts';
 
 const estreeOptions = (pluginEstree as Plugin).options!;
+
 const { printers: estreePrinters } = pluginEstree;
 
 const EXPANDED_ESTREE_FORMAT = 'estree-expand-json';

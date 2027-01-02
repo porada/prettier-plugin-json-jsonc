@@ -560,7 +560,7 @@ test('preserves plugin lists reassigned by prior parsers', async () => {
 });
 
 test.each(['json', 'jsonc'] as const)(
-	'works with independently loaded plugin copies using the `%s` parser',
+	'produces the same `%s` output with one or two independent plugin instances',
 	async (parserName) => {
 		vi.resetModules();
 
@@ -1042,7 +1042,7 @@ test('passes the compatibility options argument to prior parsers', async () => {
 	expect(receivedDuplicatedOptions).toBe(true);
 });
 
-test('handles wrappers that copy the current parser hooks', async () => {
+test('preserves output when a wrapper copies both parser hooks', async () => {
 	const parser = getDirectParser(pluginExpandJSON, 'json');
 	const wrapperPlugin = createJSONWrapperPlugin({ ...parser });
 
@@ -1120,7 +1120,7 @@ test('avoids recursion through wrappers that inherit from the current parser', a
 	expect(parseCallCount).toBe(1);
 });
 
-test('handles wrappers that reuse the current `parse` function', async () => {
+test('matches the wrapper’s output when only `preprocess` differs', async () => {
 	const parser = getDirectParser(pluginExpandJSON, 'json');
 	const wrapperPlugin = createJSONWrapperPlugin({
 		...parser,
@@ -1321,6 +1321,7 @@ describe.each(['parser fields', 'preprocess'] as const)(
 );
 
 describe.each(['parse', 'preprocess'] as const)('`%s` wrappers', (hook) => {
+	/* oxlint-disable-next-line vitest/max-nested-describe */
 	describe.each(['locations', 'plugins'] as const)(
 		'%s overrides',
 		(override) => {

@@ -90,6 +90,28 @@ exports[`JSON > formats in standalone mode with native plugins 1`] = `
 "
 `;
 
+exports[`JSON > formats output from other plugins’ parser hooks 1`] = `
+"{
+  "bar": /* Comment 2️⃣ */ [
+    3
+  ],
+  // Comment 3️⃣
+  "baz": {
+    "values": [
+      4
+    ]
+  },
+  // Comment 1️⃣
+  "foo": [
+    1,
+    2
+  ],
+  "quux": {},
+  "qux": [] // Comment 4️⃣
+}
+"
+`;
+
 exports[`JSON > respects \`tabWidth\` 1`] = `
 "{
     // Comment 1️⃣
@@ -130,28 +152,6 @@ exports[`JSON > respects \`useTabs\` 1`] = `
 	},
 	"qux": [], // Comment 4️⃣
 	"quux": {}
-}
-"
-`;
-
-exports[`JSON > works with other plugins 1`] = `
-"{
-  "bar": /* Comment 2️⃣ */ [
-    3
-  ],
-  // Comment 3️⃣
-  "baz": {
-    "values": [
-      4
-    ]
-  },
-  // Comment 1️⃣
-  "foo": [
-    1,
-    2
-  ],
-  "quux": {},
-  "qux": [] // Comment 4️⃣
 }
 "
 `;
@@ -238,6 +238,16 @@ exports[`JSON.stringify > formats in standalone mode with native plugins 1`] = `
 "
 `;
 
+exports[`JSON.stringify > formats output from other plugins’ parser hooks 1`] = `
+"{
+  "foo": {},
+  "bar": [
+    "baz"
+  ]
+}
+"
+`;
+
 exports[`JSON.stringify > respects \`tabWidth\` 1`] = `
 "{
     "foo": [
@@ -274,16 +284,6 @@ exports[`JSON.stringify > respects \`useTabs\` 1`] = `
 	},
 	"qux": [],
 	"quux": {}
-}
-"
-`;
-
-exports[`JSON.stringify > works with other plugins 1`] = `
-"{
-  "foo": {},
-  "bar": [
-    "baz"
-  ]
 }
 "
 `;
@@ -378,6 +378,16 @@ exports[`JSONC > formats in standalone mode with native plugins 1`] = `
 "
 `;
 
+exports[`JSONC > formats output from other plugins’ parser hooks 1`] = `
+"{
+  "foo": {},
+  "bar": [
+    "baz",
+  ],
+}
+"
+`;
+
 exports[`JSONC > respects \`tabWidth\` 1`] = `
 "{
     // Comment 1️⃣
@@ -462,16 +472,6 @@ exports[`JSONC > respects \`useTabs\` 1`] = `
 	},
 	"qux": [], // Comment 4️⃣
 	"quux": {},
-}
-"
-`;
-
-exports[`JSONC > works with other plugins 1`] = `
-"{
-  "foo": {},
-  "bar": [
-    "baz",
-  ],
 }
 "
 `;
